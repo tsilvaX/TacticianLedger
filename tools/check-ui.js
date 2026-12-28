@@ -1,0 +1,90 @@
+// Run against a local server. The historical fixture never leaves this browser context.
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+import snap from "../snapshot.json" with { type: "json" };
+
+const local = "http://127.0.0.1:" + (process.env.PORT || 3000) + "/";
+const b = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+});
+try {
+  const p = await b.newPage();
+  const errors = [];
+  p.on("pageerror", (error) => errors.push(error.message));
+  const ready = () => p.waitForSelector("#syncBar .refresh:enabled");
+  const click = (selector) => p.locator(selector).first().click();
+  const game = snap.players["Thorns#ESP"][0];
+  const id = "Archive#NA1";
+  let total = 245,
+    pages = [];
+  await p.addInitScript(
+    ({ game, id }) => {
+      if (!localStorage.rosterVersion) {
+        localStorage.rosterVersion = "1";
+        localStorage.ledger = JSON.stringify([
+          { id, region: "americas", games: [{ ...game, mid: "NA1_0" }] },
+        ]);
+      }
+    },
+    { game, id },
+  );
+  await p.route("**/api/sync?*", async (route) => {
+    const page = Number(
+      new URL(route.request().url()).searchParams.get("page") || 1,
+    );
+    pages.push(page);
+    const last = total - 20 * (page - 1);
+    const games = Array.from({ length: Math.min(last, 20) }, (_, i) => ({
+      ...game,
+      mid: "NA1_" + (last - i),
+      time: game.time + (last - i) * 1000,
+      placement: ((last - i) % 8) + 1,
+    }));
+    await route.fulfill({
+      json: { source: "test", games, archive: { total, size: 20 } },
+    });
+  });
+  await p.route("https://ddragon.leagueoflegends.com/**", (r) => r.abort());
+  await p.goto(local);
+  await ready();
+  assert.equal(pages.length, 13);
+  const size = async (n) => {
+    await p.selectOption("#count", String(n));
+    return p.locator(".player sub").innerText();
+  };
+  for (const n of [20, 50, 100, 200, 0]) {
+    const label = await size(n);
+    console.log(label);
+    assert(label.includes((n || 246) + " games"));
+  }
+  pages = [];
+  total = 271;
+  await p.reload();
+  await ready();
+  assert.deepEqual(pages, [1, 2]);
+  assert((await size(0)).includes("272 games"));
+  pages = [];
+  await click(".refresh");
+  await ready();
+  assert.deepEqual(pages, [1]);
+  assert((await size(0)).includes("272 games"));
+  assert.deepEqual(errors, []);
+  console.log(
+    "Legacy roster migrated, all pages cached, refresh gap filled, reload deduplicated",
+  );
+  assert.equal(await p.locator(".podium").count(), 3);
+  await click(".who");
+  await click(".lamp");
+  assert.equal(await p.locator(".lamp").getAttribute("aria-pressed"), "false");
+  await click(".room-medal");
+  assert.equal(await p.locator(".earned:visible").count(), 6);
+  await click(".title-archive summary");
+  assert((await p.locator(".earned:visible").count()) > 6);
+  const title = await p.locator(".earned small").last().innerText();
+  await p.locator(".earned").last().click();
+  await click(".profile-tabs button");
+  assert.equal(await p.locator(".room-medal span").innerText(), title);
+  assert.deepEqual(errors, []);
+} finally {
+  await b.close();
+}

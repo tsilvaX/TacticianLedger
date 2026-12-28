@@ -31,7 +31,7 @@ export function mergeGames(...histories) {
       byId.set(game.mid, merged);
     }
   }
-  return [...byId.values()].sort((a, b) => b.time - a.time).slice(0, 20);
+  return [...byId.values()].sort((a, b) => b.time - a.time);
 }
 
 // Preserve existing imports, additions and removals after the one-time roster update.
@@ -203,6 +203,12 @@ export function versus(a, b) {
 export function demo() {
   return squad.map((id, i) => ({
     id,
+    rating: [
+      { score: 2043, label: "Emerald IV · 43 LP" },
+      { score: 1231, label: "Gold IV · 31 LP" },
+      { score: 980, label: "Silver III · 80 LP" },
+      { score: 1632, label: "Platinum IV · 32 LP" },
+    ][i],
     games: Array.from({ length: 20 }, (_, j) => {
       const r =
         (([0, 1, 3, 2, 0, 5, 1, 6, 2, 4, 3, 0, 1, 5, 2, 7, 0, 4, 1, 3][j] +
@@ -311,4 +317,62 @@ export function receipt({ entries }) {
     (entries.at(-1).game.placement - entries[0].game.placement) +
     "."
   );
+}
+
+export function sampleGames(games, queue, count) {
+  const filtered = queue ? games.filter((g) => g.queue === queue) : games;
+  return count ? filtered.slice(0, count) : filtered;
+}
+
+// Pages are newest first. A completed backfill only needs to catch up the
+// gap since the previous count. Page one is already in the main response.
+export function archivePages(archive, savedTotal = 0) {
+  if (!archive) return [];
+  const { total, size } = archive;
+  if (
+    !Number.isSafeInteger(total) ||
+    total < 0 ||
+    !Number.isSafeInteger(size) ||
+    size <= 0
+  )
+    return [];
+  const missing = total < savedTotal ? total : total - savedTotal;
+  const last = Math.ceil(missing / size);
+  return Array.from({ length: Math.max(0, last - 1) }, (_, i) => i + 2);
+}
+
+export function standings(roster) {
+  const recent = roster.map((p, index) =>
+    stats({ ...p, index, games: p.games.slice(0, 20) }),
+  );
+  const podium = (eligible, score, label) =>
+    recent
+      .filter(eligible)
+      .sort(
+        (x, y) =>
+          score(y) - score(x) ||
+          y.n - x.n ||
+          x.avg - y.avg ||
+          x.id.localeCompare(y.id),
+      )
+      .slice(0, 3)
+      .map((p) => ({ id: p.id, index: p.index, label: label(p) }));
+  return [
+    podium(
+      (p) => Number.isFinite(p.rating?.score),
+      (p) => p.rating.score,
+      (p) => p.rating.label,
+    ),
+    podium(
+      (p) => p.n > 0,
+      (p) => p.values[9],
+      (p) =>
+        p.games.filter((g) => g.placement <= 4).length + "/" + p.n + " top 4",
+    ),
+    podium(
+      (p) => p.builds.length > 0,
+      (p) => p.builds.length,
+      (p) => p.builds.length + (p.builds.length === 1 ? " comp" : " comps"),
+    ),
+  ];
 }

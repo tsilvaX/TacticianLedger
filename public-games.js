@@ -57,8 +57,7 @@ export function publicMatches(html) {
         .filter((t) => t.style > 0)
         .map((t) => ({ name: t.name, count: t.count })),
     }))
-    .sort((a, b) => b.time - a.time)
-    .slice(0, 20);
+    .sort((a, b) => b.time - a.time);
 }
 export function profileUrl(id) {
   return (
@@ -137,6 +136,19 @@ export function metaMatches(data, id) {
       })),
     }));
 }
+export function rankedRating(ranked) {
+  if (!ranked?.num_games || !Number.isFinite(ranked.rating_numeric))
+    return null;
+  const parts = /^([A-Z]+)(?: (IV|III|II|I))? (\d+) LP$/.exec(
+    ranked.rating_text,
+  );
+  if (!parts) return null;
+  const tier = parts[1][0] + parts[1].slice(1).toLowerCase();
+  return {
+    score: ranked.rating_numeric,
+    label: tier + (parts[2] ? " " + parts[2] : "") + " · " + parts[3] + " LP",
+  };
+}
 async function metaGames(id) {
   const path = id.split("#").map(encodeURIComponent).join("/");
   const r = await fetch(
@@ -144,7 +156,8 @@ async function metaGames(id) {
     { cache: "no-store", signal: AbortSignal.timeout(9000) },
   );
   if (!r.ok) throw Error("MetaTFT unavailable");
-  return metaMatches(await r.json(), id);
+  const data = await r.json();
+  return { games: metaMatches(data, id), rating: rankedRating(data.ranked) };
 }
 
 // LoLCHESS returns the whole lobby. Only retain the requested player's board.
@@ -201,26 +214,38 @@ export function chessMatches(data, id) {
       })),
     });
   }
-  if (!games.length) throw Error("No LoLCHESS matches");
+  if (
+    !games.length &&
+    data.matches.some(
+      (m) => m.season === "set19" && [1090, 1100].includes(m.queueId),
+    )
+  )
+    throw Error("No matching player on page");
   return games;
 }
-async function chessGames(id) {
+export async function chessPage(id, page = 1) {
   const path = encodeURIComponent(id.replace("#", "-"));
   const r = await fetch(
     "https://tft.dakgg.io/api/v1/summoners/na1/" +
       path +
-      "/matches?season=set19&page=1",
+      "/matches?season=set19&page=" +
+      page,
     { cache: "no-store", signal: AbortSignal.timeout(9000) },
   );
   if (!r.ok) throw Error("LoLCHESS unavailable");
-  return chessMatches(await r.json(), id);
+  const data = await r.json();
+  if (data.meta?.page !== page) throw Error("Incorrect history page");
+  return {
+    games: chessMatches(data, id),
+    archive: { total: data.meta.totalCount, size: data.meta.perPage },
+  };
 }
 
 export async function publicHistory(id) {
   const providers = {
     MetaTFT: metaGames,
-    LoLCHESS: chessGames,
-    "OP.GG": publicGames,
+    LoLCHESS: chessPage,
+    "OP.GG": async (id) => ({ games: await publicGames(id) }),
   };
   const results = await Promise.allSettled(
     Object.values(providers).map((read) => read(id)),
@@ -229,9 +254,11 @@ export async function publicHistory(id) {
     (_, i) => results[i].status === "fulfilled",
   );
   if (!sources.length) throw results.at(-1).reason;
-  const games = mergeGames(...results.map((r) => r.value ?? []));
+  const games = mergeGames(...results.map((r) => r.value?.games ?? []));
   return {
     games,
+    rating: results[0].value?.rating,
+    archive: results[1].value?.archive,
     source: sources.join(" + "),
     partial: games.length > 0 && sources.length === 1,
   };

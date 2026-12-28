@@ -1,18 +1,24 @@
 # Tactician Ledger
 
-Set 19 TFT stats for a small NA squad. Run on Node 24 with `npm ci` and `npm start`. Open http://127.0.0.1:3000. Run `npm test` for scoring, migration and data checks. `npm run build` creates static assets in dist. Vercel also serves api/sync.js.
+Set 19 TFT stats for a small NA squad. Run on Node 24 with `npm ci` and `npm start`. Open http://127.0.0.1:3000. Run `npm test` for scoring, migration and data checks. With the local server running, `node tools/check-ui.js` checks history migration, paging and bedroom controls against an isolated fixture. Set `CHROMIUM_PATH` if your Chromium executable is outside `/usr/bin/chromium`. `npm run build` creates static assets in dist. Vercel also serves api/sync.js.
 
 ## Matches
 
-The default squad is in stats.js. The app immediately displays the bundled snapshot or the browser's saved matches. Every visit and reload checks the squad for new results, skipping manual imports. Refresh checks on demand. The sync endpoint and browser bypass caches for current histories. The app keeps up to 20 unique Set 19 ranked and normal games per player, sorted newest first. Empty profiles keep their slot and receive no rank or titles.
+The default squad is in stats.js. The app immediately displays the bundled snapshot or the browser's saved matches. Every visit and reload checks the squad for new results, skipping manual imports. Refresh checks on demand. The sync endpoint and browser bypass caches for current histories. The browser archives every available Set 19 ranked and normal game, newest first. Choose 5, 10, 20, 50, 100, 200 or all games. The game limit applies after the queue filter. Short histories use the actual number of games. Empty profiles keep their slot and receive no rank or titles.
 
-NA public sync checks [MetaTFT](https://www.metatft.com/), [LoLCHESS](https://lolchess.gg/) and [OP.GG](https://op.gg/tft/) in parallel and merges by Riot match ID. Trackers can lag or omit games. A delayed or failed response leaves newer saved games intact. The UI shows the latest game time separately from the refresh status. Only data from the requested player is kept. Unreported gold, damage and knockouts are not treated as zero.
+NA public sync checks [MetaTFT](https://www.metatft.com/), [LoLCHESS](https://lolchess.gg/) and [OP.GG](https://op.gg/tft/) in parallel and merges by Riot match ID. The initial snapshot includes all available LoLCHESS pages for the default roster. The browser fetches older pages on first sync for new players and fills gaps after a long absence. The archive and the completed history count are stored together in IndexedDB, with localStorage as a fallback. All games means the records the trackers or imports have supplied. Clearing browser storage removes local history. Trackers can lag or omit games. A delayed or failed response leaves newer saved games intact. The UI shows the latest game time separately from the refresh status. Only data from the requested player is kept. Unreported gold, damage and knockouts are not treated as zero.
 
 The leaderboard shows solo and shared lobbies. Filter by player or shared games, then expand a player's row for the final units, costs and stars. Head to head shows the selected pair's shared games. Manage squad supports local Riot Match V1 JSON imports and a separate demo.
 
 The server can optionally use RIOT_API_KEY (or API_KEY) from a private .env or Vercel production Secret. Hosted Riot access is limited to the configured Americas squad. Public NA sync needs no key. Squad links include only Riot IDs and regions. Local additions, imports, removals and pins stay in that browser.
 
 Regenerate the bundled public data with `npm run data:matches`. Review the diff before committing. Run `npm run data:catalog` to refresh the Set 19 build references from [TFT Academy](https://tftacademy.com/tierlist/comps) and champion metadata from [Riot Data Dragon](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/en_US/tft-champion.json). Both commands need network access. The game patch and the Data Dragon asset version use different numbering.
+
+## Podiums and rooms
+
+LP Royalty uses the current ranked ladder score from MetaTFT. Top 4 Tenants ranks by top-four rate and shows the number of top fours over games played. Comp Chameleons counts distinct recognized builds. Both recent podiums use up to 20 ranked and normal games combined, independently of the table filters. Equal scores favor more games in that window, then a better average placement and finally Riot ID.
+
+Click a player to visit their room. The framed title, monitor and unit shelf use the current table filters. Pin any earned title to put it on the wall. The leaderboard shows three titles, the profile features at most six, and the expandable archive keeps every other earned title available. Characters are bound to Riot IDs. Reduced motion preferences disable their animations.
 
 ## Titles
 

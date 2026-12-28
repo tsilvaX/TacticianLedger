@@ -1,26 +1,31 @@
-import { publicHistory } from "../public-games.js";
-import { squad } from "../stats.js";
+import { publicHistory, chessPage } from "../public-games.js";
+import { squad, archivePages, mergeGames } from "../stats.js";
 import { writeFile } from "node:fs/promises";
+import old from "../snapshot.json" with { type: "json" };
 const entries = await Promise.all(
   squad.map(async (id) => {
-    const { games, source, partial } = await publicHistory(id);
-    console.log(
-      id,
-      source,
-      games.length,
-      games.length ? new Date(games[0].time) : "Unranked",
-    );
+    const { games, source, partial, rating, archive } = await publicHistory(id);
     if (partial) throw Error("Incomplete public data for " + id);
-    return [id, games, source];
+    const history = [];
+    for (const page of archivePages(archive)) {
+      history.push((await chessPage(id, page)).games);
+    }
+    const all = mergeGames(old.players[id] ?? [], ...history, games);
+    console.log(id, all.length, rating?.label ?? "Unranked", all[0]?.mid);
+    return [id, all, source, rating ?? old.ratings?.[id], archive?.total];
   }),
 );
-if (entries.filter(([, games]) => games.length).length < 3)
-  throw Error("Incomplete snapshot");
 await writeFile(
   "snapshot.json",
   JSON.stringify({
     asOf: new Date().toISOString(),
     players: Object.fromEntries(entries),
     sources: Object.fromEntries(entries.map(([id, , source]) => [id, source])),
+    ratings: Object.fromEntries(
+      entries.map(([id, , , rating]) => [id, rating]),
+    ),
+    archives: Object.fromEntries(
+      entries.map(([id, , , , total]) => [id, total]),
+    ),
   }) + "\n",
 );

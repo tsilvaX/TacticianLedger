@@ -4,8 +4,12 @@ export const files = {
   "/catalog.js": "catalog.js",
   "/titles.js": "titles.js",
   "/app.js": "app.js",
+  "/storage.js": "storage.js",
   "/stats.js": "stats.js",
   "/style.css": "style.css",
+  "/club.css": "club.css",
+  "/residents.js": "residents.js",
+  "/room.js": "room.js",
   "/king.svg": "king.svg",
   "/icons.js": "node_modules/lucide/dist/umd/lucide.min.js",
 };

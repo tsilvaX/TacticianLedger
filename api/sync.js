@@ -1,5 +1,5 @@
-import { publicHistory } from "../public-games.js";
-import { squad } from "../stats.js";
+import { publicHistory, chessPage } from "../public-games.js";
+import { squad, mergeGames } from "../stats.js";
 const key = process.env.RIOT_API_KEY || process.env.API_KEY;
 
 const cache = new Map();
@@ -100,11 +100,24 @@ export async function sync(q) {
   )
     return { error: "Check Riot ID and region." };
   const known = squad.find((s) => s.toLowerCase() === id.toLowerCase());
+  if (q.has("page")) {
+    const page = Number(q.get("page"));
+    if (region !== "americas" || !Number.isSafeInteger(page) || page < 2)
+      return { error: "Invalid history page." };
+    try {
+      return await chessPage(known ?? id, page);
+    } catch {
+      return { error: "Older games unavailable." };
+    }
+  }
+  let riotHistory = [];
   // Never expose a general-purpose Riot proxy in a public deployment.
   if (key && (!process.env.VERCEL || (known && region === "americas"))) {
     try {
       const games = await riotGames(id, region);
-      if (games.length) return { source: "Riot", games };
+      if (games.length && region !== "americas")
+        return { source: "Riot", games };
+      riotHistory = games;
     } catch (e) {
       console.warn("Riot sync unavailable", e.message);
       if (region !== "americas")
@@ -116,8 +129,11 @@ export async function sync(q) {
       error: "Public sync supports NA. Import Riot JSON for other servers.",
     };
   try {
-    return await publicHistory(known ?? id);
+    const data = await publicHistory(known ?? id);
+    if (riotHistory.length) data.games = mergeGames(data.games, riotHistory);
+    return data;
   } catch (e) {
+    if (riotHistory.length) return { source: "Riot", games: riotHistory };
     return {
       error:
         e.message === "No public NA profile"

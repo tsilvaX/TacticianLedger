@@ -1,6 +1,7 @@
 import { assignTitles, board } from "./titles.js";
 import {
   publicMatches,
+  rankedRating,
   metaMatches,
   publicHistory,
   chessMatches,
@@ -18,6 +19,9 @@ import {
   seedRoster,
   matchHistory,
   mergeGames,
+  archivePages,
+  sampleGames,
+  standings,
   receipt,
 } from "./stats.js";
 const player = (places) =>
@@ -291,7 +295,7 @@ test("LoLCHESS adds only the requested participant and fills missing fields for 
   assert.equal(merged[0].gold_left, 12);
   assert.deepEqual(merged[0].traits, [{ name: "Frontman", count: 4 }]);
 });
-test("a short or stale history never evicts newer games, repeats IDs or exceeds 20", () => {
+test("a short or stale history retains all older games without duplicating IDs", () => {
   const saved = Array.from({ length: 20 }, (_, i) => ({
     mid: String(i + 1),
     time: i + 1,
@@ -306,7 +310,7 @@ test("a short or stale history never evicts newer games, repeats IDs or exceeds 
     [
       "new",
       ...saved
-        .slice(1)
+        .slice()
         .reverse()
         .map((g) => g.mid),
     ],
@@ -327,4 +331,78 @@ test("uncached public reads survive a provider outage and fail visibly if all ar
     async () => new Response(null, { status: 503 }),
   );
   await assert.rejects(publicHistory("Player#NA1"));
+});
+test("filter by queue before selecting the latest N or the full archive", () => {
+  const games = mergeGames(
+    Array.from({ length: 245 }, (_, time) => ({
+      mid: "NA1_" + time,
+      time,
+      queue: time % 2 ? 1090 : 1100,
+    })),
+  );
+  for (const count of [20, 50, 100, 200, 0]) {
+    const selected = sampleGames(games, 0, count);
+    assert.equal(selected.length, count || 245);
+    assert.equal(selected[0].time, 244);
+  }
+  const ranked = sampleGames(games, 1100, 100);
+  assert.equal(ranked.length, 100);
+  assert.equal(ranked.at(-1).time, 46);
+  assert.equal(sampleGames(games, 1100, 0).length, 123);
+});
+test("backfill only requests the missing pages, including long absences", () => {
+  assert.deepEqual(archivePages({ size: 20, total: 66 }), [2, 3, 4]);
+  assert.deepEqual(archivePages({ size: 20, total: 66 }, 46), []);
+  assert.deepEqual(archivePages({ size: 20, total: 66 }, 45), [2]);
+  assert.deepEqual(
+    archivePages({ size: 20, total: 301 }, 70),
+    [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  );
+  assert.deepEqual(archivePages(undefined), []);
+});
+test("ranked tier and LP only come from an actual ladder entry", () => {
+  assert.equal(rankedRating(undefined), null);
+  assert.equal(
+    rankedRating({
+      num_games: 0,
+      rating_text: "GOLD I 0 LP",
+      rating_numeric: 1500,
+    }),
+    null,
+  );
+  assert.deepEqual(
+    rankedRating({
+      num_games: 3,
+      rating_text: "EMERALD IV 43 LP",
+      rating_numeric: 2043,
+    }),
+    { label: "Emerald IV · 43 LP", score: 2043 },
+  );
+  assert.equal(
+    rankedRating({
+      num_games: 5,
+      rating_text: "MASTER 123 LP",
+      rating_numeric: 2923,
+    }).label,
+    "Master · 123 LP",
+  );
+});
+test("podiums use current ladder score and last 20 only, and skip unplayed accounts", () => {
+  const roster = demo();
+  const [x, y, z] = roster;
+  roster[3].games = [];
+  delete roster[3].rating;
+  for (const [i, p] of roster.slice(0, 3).entries()) {
+    for (const g of p.games) g.placement = [6, 3, 7][i];
+  }
+  const list = standings(roster);
+  assert.equal(list[0][0].id, x.id);
+  assert.equal(list[1][0].id, y.id);
+  assert.equal(list[1][0].label, "20/20 top 4");
+  assert.equal(list[2][0].label, stats(x).builds.length + " comps");
+  assert.ok(list.every((group) => group.every((p) => p.id !== roster[3].id)));
+  z.games.push(...Array(80).fill({ ...z.games[0], placement: 1 }));
+  assert.deepEqual(standings(roster), list);
+  z.rating.score += 2000;
+  assert.equal(standings(roster)[0][0].id, z.id);
 });

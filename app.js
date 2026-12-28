@@ -1,3 +1,6 @@
+import { readRoster, storeRoster } from "./storage.js";
+import { mascot, resident } from "./residents.js";
+import { bedroom } from "./room.js";
 import { catalog } from "./catalog.js";
 import { assignTitles, championId } from "./titles.js";
 import {
@@ -9,6 +12,9 @@ import {
   seedRoster,
   matchHistory,
   mergeGames,
+  sampleGames,
+  archivePages,
+  standings,
   receipt,
 } from "./stats.js";
 const $ = (s) => document.querySelector(s),
@@ -21,18 +27,11 @@ const esc = (s) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-const colors = [
-  "#ffce56",
-  "#ffadc9",
-  "#bca4ff",
-  "#89dfce",
-  "#ffa878",
-  "#9acbff",
-];
+
 if (localStorage.rosterVersion !== "1" && localStorage.ledger)
   localStorage.preSquadLedger = localStorage.ledger;
 const roster = seedRoster(
-  JSON.parse(localStorage.ledger || "[]"),
+  await readRoster(),
   localStorage.rosterVersion === "1",
 );
 const snapshot = await fetch("/snapshot.json")
@@ -44,24 +43,27 @@ for (const p of roster) {
     p.games = p.games.filter((g) => g.set === 19);
   }
   const initial = snapshot.players[p.id];
-  if (
-    p.region === "americas" &&
-    initial?.length &&
-    p.source !== "Import" &&
-    (!p.games.length || initial[0].time > p.games[0].time)
-  ) {
-    p.games = mergeGames(p.games, initial);
-    p.source = snapshot.sources?.[p.id] ?? "OP.GG";
-    p.synced = snapshot.asOf;
+  if (p.region === "americas" && initial?.length && p.source !== "Import") {
+    p.games = mergeGames(initial, p.games);
+    p.archiveTotal = Math.max(
+      snapshot.archives?.[p.id] ?? 0,
+      p.archiveTotal ?? 0,
+    );
+    if (!p.synced || snapshot.asOf > p.synced) {
+      p.rating = snapshot.ratings?.[p.id] ?? p.rating;
+      p.source = snapshot.sources?.[p.id];
+      p.synced = snapshot.asOf;
+    }
   }
 }
-localStorage.ledger = JSON.stringify(roster);
+storeRoster(roster);
 localStorage.rosterVersion = "1";
 const pins = JSON.parse(localStorage.titles || "{}");
 let syncing = false,
   syncStatus = "",
   openProfile = null,
   historyFilter = "",
+  stage = 0,
   sample = false,
   titleView = "Exclusive",
   receiptOffset = 0,
@@ -77,8 +79,46 @@ let syncing = false,
 
 const name = (p) => esc(p.id.split("#")[0]);
 function avatar(p) {
-  const i = p.index % 6;
-  return `<svg class="face" viewBox="0 0 48 48" style="background:${colors[i]}"><g stroke="#211e29" stroke-width="2.3" stroke-linecap="round" fill="white"><path d="${["M19 19Q7 -2 27 14Q44 2 31 19", "M12 22Q2 -9 20 19M27 19Q41 -9 36 24", "M8 24L7 7 22 16M26 16L42 7 40 26", "M11 24Q-1 5 21 16M26 16Q48 5 36 26", "M14 17L10 5 23 13 34 5 32 18", "M9 25Q0 8 22 17M26 17Q45 8 39 25"][i]}"/><path fill="${i === 2 ? "#797098" : i === 3 ? "#8ae07b" : "#fffdf5"}" d="M4 48Q2 15 24 15Q46 15 44 48"/><path d="M16 27v3M32 27v3" stroke-width="4"/><path d="${i % 2 ? "M20 36q4 -4 8 0" : "M20 34q4 5 8 0"}" fill="none"/><path stroke="#ff9086" stroke-width="3" d="M10 34h4M34 34h4"/></g></svg>`;
+  return `<span class="face" style="--coat:${resident(p.id).color}">${mascot(p.id)}</span>`;
+}
+const podiumNames = [
+  ["crown", "LP Royalty", "Current ranked tier & LP"],
+  ["shield-check", "Top 4 Tenants", "Top 4 rate · Last 20"],
+  ["shuffle", "Comp Chameleons", "Distinct builds · Last 20"],
+];
+function podiums() {
+  return `<div class="podiums">${standings(sample ? demo() : roster)
+    .map((group, i) => {
+      const [symbol, title, rule] = podiumNames[i];
+      return `<div class="podium podium${i}" title="All queues. Ties go to more games, then better average placement.">
+      <h3>${icon(symbol)}${title}</h3><div class="pod-rule">${rule}</div>
+      <div class="steps">${[1, 0, 2]
+        .map((j) => {
+          const p = group[j];
+          return `<button class="step s${j}" ${p ? `onclick="openRoom(${p.index})" aria-label="${j + 1}. ${esc(p.id)}, ${esc(p.label)}. Visit room"` : "disabled"}>
+          <span class="ontop">${p ? mascot(p.id) : icon("user-round")}</span>
+          <span class="plinth"><span>${j + 1}</span></span>
+          <strong class="${p?.id.split("#")[0].length > 13 ? "long-name" : ""}">${p ? name(p) : "—"}</strong>
+          <span class="score">${p ? esc(p.label) : ""}</span>
+        </button>`;
+        })
+        .join("")}</div></div>`;
+    })
+    .join("")}</div>
+    <div class="pod-links">${["Rank", "Top 4", "Comps"].map((label, i) => `<button aria-pressed="${stage === i}" onclick="goStage(${i})">${icon(podiumNames[i][0])}${label}</button>`).join("")}</div>`;
+}
+function goStage(i) {
+  stage = i;
+  const list = $(".podiums");
+  const target = list.children[i];
+  list.scrollLeft = target.offsetLeft - list.firstElementChild.offsetLeft;
+  markStage(i);
+}
+function markStage(i) {
+  stage = i;
+  document
+    .querySelectorAll(".pod-links button")
+    .forEach((el, j) => el.setAttribute("aria-pressed", i === j));
 }
 const chip = (r) => '<span class="place r' + r + '">' + r + "</span>";
 const tint = {
@@ -91,7 +131,7 @@ function tag(t) {
   const color = t.exclusive ? "#ffda74" : tint[t.kind];
   return `<small title="${esc(t.rule)} · ${esc(t.detail)}" class="${t.exclusive ? "rare" : ""}" style="--tag:${color}">${icon(t.exclusive ? "crown" : t.icon)}${esc(t.name)}</small>`;
 }
-function titleStack(p) {
+function featured(p) {
   const picks = [
     p.titles.find((t) => t.key === pins[p.id]),
     p.titles.find((t) => t.exclusive),
@@ -99,11 +139,14 @@ function titleStack(p) {
     p.titles.find((t) => t.kind === "Unit"),
     ...p.titles,
   ];
-  const shown = [...new Set(picks.filter(Boolean))].slice(0, 3);
+  return [...new Set(picks.filter(Boolean))].slice(0, 6);
+}
+function titleStack(p) {
+  const shown = featured(p).slice(0, 3);
   return (
     shown.map(tag).join("") +
     (p.titles.length > 3
-      ? '<span class="extra">+' + (p.titles.length - 3) + "</span>"
+      ? `<button class="extra" onclick="event.stopPropagation();profile(${players.indexOf(p)},0,true)" aria-label="See all titles for ${esc(p.id)}">All ${icon("chevron-down")}</button>`
       : shown.length
         ? ""
         : "—")
@@ -137,9 +180,7 @@ function draw() {
       stats({
         ...p,
         index,
-        games: p.games
-          .filter((g) => !queue || g.queue === queue)
-          .slice(0, count),
+        games: sampleGames(p.games, queue, count),
       }),
     )
     .filter((p) => p.n)
@@ -164,7 +205,8 @@ function draw() {
     )
     .join("");
   $("main").innerHTML =
-    `<section><div><label><b></b>${sample ? "Demo · " : ""}Set 19 &nbsp; / &nbsp; ${sample ? squad.length : roster.length} players</label><h1>${["Squad standings", "Rivalries", "Hall of fame"][page]}<em>.</em></h1></div><img src="/king.svg" alt=""></section>
+    `<section class="${page === 0 ? "home" : ""}"><div><label><b></b>${sample ? "Demo · " : ""}Set 19 &nbsp; / &nbsp; ${sample ? squad.length : roster.length} players</label><h1>${["Squad standings", "Rivalries", "Hall of fame"][page]}<em>.</em></h1></div><img src="/king.svg" alt=""></section>
+${page === 0 ? podiums() : ""}
 <article><h2>${icon(["trophy", "swords", "award"][page])}${tabs[page]}</h2><select aria-label="Queue" id="queue">${options(
       [
         [0, "All queues"],
@@ -173,11 +215,31 @@ function draw() {
       ],
       queue,
     )}</select><select aria-label="Game count" id="count">${options(
-      [5, 10, 20].map((v) => [v, "Last " + v + " games"]),
+      [5, 10, 20, 50, 100, 200, 0].map((v) => [
+        v,
+        v ? "Last " + v + " games" : "All games",
+      ]),
       count,
     )}</select></article>
 ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
 <div id="body"></div>`;
+  if (page === 0) {
+    goStage(stage);
+    const strip = $(".podiums");
+    strip.onscroll = () => {
+      const interval =
+        strip.children[1].offsetLeft - strip.children[0].offsetLeft;
+      const max = strip.scrollWidth - strip.clientWidth;
+      if (max <= 0 || !interval) return;
+      if (Math.abs(strip.scrollLeft - Math.min(stage * interval, max)) > 2) {
+        markStage(
+          max - strip.scrollLeft < 2
+            ? 2
+            : Math.round(strip.scrollLeft / interval),
+        );
+      }
+    };
+  }
   renderSync();
   $("#queue").onchange = (e) => {
     queue = +e.target.value;
@@ -227,17 +289,17 @@ function table() {
         : "chevrons-up-down",
     ) +
     "</button>";
-  return `<div class="panel"><div class="row heading"><span>#</span><span>Tactician</span><span>Titles</span>${head("Avg.<span class=long> place</span>", "avg")}${head("Top 4", 9)}${head("Win %", 0)}<span>Last 5</span><span></span></div>${rows
+  return `<div class="panel"><div class="row heading"><span>#</span><span>Tactician</span><span>Titles</span>${head("Avg.<span class=long> place</span>", "avg")}${head("Top 4", 9)}${head("Win %", 0)}<span>Last 5</span><span title="Visit room"></span></div>${rows
     .map(
       (p, i) =>
-        `<button class="row player" onclick="profile(${players.indexOf(p)})"><span class="rank">${i + 1}</span><div class="who">${avatar(p)}<div>${name(p)}<sub>#${esc(p.id.split("#")[1])} · ${p.n} games</sub></div></div><div class="stack">${titleStack(p)}</div><strong>${p.avg.toFixed(2)}</strong><span>${fmt(p, 9)}</span><span>${fmt(p, 0)}</span><div class="places">${p.games
+        `<div class="row player" onclick="profile(${players.indexOf(p)})"><span class="rank">${i + 1}</span><button class="who" aria-label="Visit ${esc(p.id)} room">${avatar(p)}<span>${name(p)}<sub>#${esc(p.id.split("#")[1])} · ${p.n} games</sub></span></button><div class="stack">${titleStack(p)}</div><strong>${p.avg.toFixed(2)}</strong><span>${fmt(p, 9)}</span><span>${fmt(p, 0)}</span><div class="places">${p.games
           .slice(0, 5)
           .map((g) => chip(g.placement))
-          .join("")}</div>${icon("chevron-right")}</button>`,
+          .join("")}</div>${icon("door-open")}</div>`,
     )
     .join(
       "",
-    )}${sample ? "" : roster.map((p, index) => (players.some((x) => x.id === p.id) ? "" : `<button class="row player waiting" onclick="manage()"><span class="rank">–</span><div class="who">${avatar({ index })}<div>${name(p)}<sub>#${esc(p.id.split("#")[1])} · 0 games</sub></div></div><span class="empty">${p.games.length ? "No games in this queue" : "No Set 19 games yet"}</span>${icon("chevron-right")}</button>`)).join("")}</div>`;
+    )}${sample ? "" : roster.map((p, index) => (players.some((x) => x.id === p.id) ? "" : `<button class="row player waiting" onclick="openRoom(${index})"><span class="rank">–</span><div class="who">${avatar(p)}<div>${name(p)}<sub>#${esc(p.id.split("#")[1])} · 0 games</sub></div></div><span class="empty">${p.games.length ? "No games in this queue" : "No Set 19 games yet"}</span>${icon("door-open")}</button>`)).join("")}</div>`;
 }
 const timeLabel = (ms) =>
   new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -251,14 +313,10 @@ function dateLabel(ms) {
 function renderSync() {
   const bar = $("#syncBar");
   if (!bar) return;
-  const sources = [
-    ...new Set(players.flatMap((p) => (p.source || "Import").split(" + "))),
-  ].join(" + ");
   const latest = Math.max(
     ...players.map((p) => p.games[0].endedAt || p.games[0].time),
   );
   const note = [
-    sources,
     Number.isFinite(latest) ? "Latest game " + dateLabel(latest) : "",
     syncing ? "Checking matches…" : syncStatus,
   ]
@@ -302,7 +360,7 @@ function guide(c) {
   return `<a target="_blank" rel="noopener noreferrer" href="https://tftacademy.com/tierlist/comps/${encodeURIComponent(c.slug)}">${esc(c.name)} ${icon("arrow-up-right")}</a>`;
 }
 function buildLibrary() {
-  return `<div class="caption rules"><a href="https://tftacademy.com/tierlist/comps" target="_blank" rel="noopener">TFT Academy · Patch ${catalog.version}</a><input type="search" id="find" aria-label="Search builds" placeholder="Champion or build" oninput="filterBuilds(this.value)"></div><div id="library" class="grid">${buildCards("")}</div>`;
+  return `<div class="caption rules"><a href="https://tftacademy.com/tierlist/comps" target="_blank" rel="noopener">Build guides · Patch ${catalog.version}</a><input type="search" id="find" aria-label="Search builds" placeholder="Champion or build" oninput="filterBuilds(this.value)"></div><div id="library" class="grid">${buildCards("")}</div>`;
 }
 function buildCards(query) {
   const clean = (str) => str.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -360,7 +418,7 @@ function metrics(x, y) {
     ["Best top-four streak", (p) => p.best],
     ["Reroll boards", (p) => Math.round((p.reroll / p.n) * 100) + "%"],
     ["Distinct build matches", (p) => p.builds.length],
-    ["Earned titles", (p) => p.titles.length],
+    ["Featured titles", (p) => featured(p).length],
     ...[
       "Win rate",
       "Gold left",
@@ -404,38 +462,101 @@ function modal(title, html) {
   dialog.scrollTop = 0;
   icons();
 }
-function profile(i, tab = 0) {
-  const p = players[i];
+function openRoom(index) {
+  const p = (sample ? demo() : roster)[index];
+  if (!p) return;
+  let i = players.findIndex((x) => x.id === p.id);
+  if (i < 0 && p.games.length) {
+    queue = 0;
+    draw();
+    i = players.findIndex((x) => x.id === p.id);
+  }
+  if (i >= 0) return profile(i);
   modal(
     esc(p.id),
-    `
-  <div class="caption">${sample ? "Demo" : esc(p.source || "Import")} · ${p.n} games
+    roomView({ ...p, index, titles: [], units: [], builds: [], n: 0 }, -1),
+  );
+  openProfile = { id: p.id, tab: 4 };
+}
+function roomView(p, i) {
+  const crew = sample ? demo() : roster;
+  const { name: nick, color, index } = resident(p.id);
+  const titles = featured(p);
+  const pinned = titles[0];
+  const favorite = p.builds[0];
+  return `<div class="room-wrap">
+    <div class="bedroom" style="--coat:${color}">
+      ${bedroom(index)}
+      <button class="room-medal" ${pinned ? `onclick="profile(${i},0)" title="${esc(pinned.rule)}"` : "disabled"}>
+        ${icon(pinned?.icon ?? "lock")}<span>${pinned ? esc(pinned.name) : "No titles yet"}</span>
+      </button>
+      <div class="shelf">${[0, 1, 2]
+        .map((k) => {
+          const unit = p.units[k];
+          const title = unit
+            ? catalog.champions[unit.key].name + " · " + unit.count + " games"
+            : "Empty stand";
+          return `<button class="figurine" title="${esc(title)}" aria-label="${esc(title)}" ${unit ? `onclick="profile(${i},1)"` : "disabled"}>${unit ? portrait(unit.key) : icon("star")}<span>${unit ? unit.count + "×" : "—"}</span></button>`;
+        })
+        .join("")}</div>
+      <button class="monitor" ${favorite ? `onclick="profile(${i},1)"` : "disabled"}><span>${favorite ? "MAIN COMP · " + favorite.count + "×" : "OFFLINE"}</span>${favorite ? esc(favorite.key.name) : "—"}</button>
+      <button class="resident" aria-label="Play with ${nick}" onclick="celebrate(this)">${mascot(p.id)}</button>
+      <button class="lamp" aria-label="Toggle desk lamp" aria-pressed="true" onclick="this.setAttribute('aria-pressed',!this.closest('.bedroom').classList.toggle('dim'))"></button>
+    </div>
+    <div class="room-nav">
+      <button aria-label="Previous room" onclick="openRoom(${(p.index + crew.length - 1) % crew.length})">${icon("arrow-left")}</button>
+      <strong>${nick}’s room</strong>
+      <button aria-label="Next room" onclick="openRoom(${(p.index + 1) % crew.length})">${icon("arrow-right")}</button>
+    </div>
+    ${
+      p.n
+        ? `<div class="room-tags">${titles.slice(0, 3).map(tag).join("")}
+      <button class="see-titles" onclick="profile(${i},0,true)">All titles ${icon("chevron-right")}</button></div>`
+        : "<p>No Set 19 games yet.</p>"
+    }
+    </div>`;
+}
+function celebrate(button) {
+  if (button.classList.contains("hopping")) return;
+  button.classList.add("hopping");
+  setTimeout(() => button.classList.remove("hopping"), 900);
+}
+function profile(i, tab = 4, expand = false) {
+  const p = players[i];
+  const labels = ["Titles", "Boards", "Stats", "History", "Room"];
+  const content = [
+    () => titleList(p, i, expand),
+    () => boards(p),
+    () => metrics(p),
+    () => historyView(p),
+    () => roomView(p, i),
+  ];
+  modal(
+    esc(p.id),
+    `<div class="caption"><span>${sample ? "Demo · " : ""}${p.n} games${p.rating ? " · " + esc(p.rating.label) : ""}</span>
   ${players.length > 1 ? `<button class="dark" onclick="challenge(${i})">${icon("swords")}Compare</button>` : ""}</div>
-  <div class="segmented">${["Titles · " + p.titles.length, "Boards", "Stats", "History"].map((name, j) => `<button class="${tab === j ? "active" : ""}" onclick="profile(${i},${j})">${name}</button>`).join("")}</div>
-  ${[() => titleList(p, i), () => boards(p), () => metrics(p), () => historyView(p)][tab]()}`,
+  <div class="segmented profile-tabs">${[4, 0, 1, 2, 3].map((j) => `<button class="${tab === j ? "active" : ""}" onclick="profile(${i},${j})">${labels[j]}</button>`).join("")}</div>
+  ${content[tab]()}`,
   );
   openProfile = { id: p.id, tab };
 }
-function titleList(p, i) {
+function titleList(p, i, expand) {
   if (p.n < 3) return "Play three games to unlock titles.";
   if (!p.titles.length) return "No titles in these games.";
-  return ["Exclusive", "Shared"]
-    .map((name, k) => {
-      const group = p.titles
-        .map((t, j) => ({ t, j }))
-        .filter(({ t }) => t.exclusive === !k);
-      if (!group.length) return "";
-      return `<h3>${name} · ${group.length}</h3>${group
-        .map(
-          ({
-            t,
-            j,
-          }) => `<button class="earned" aria-pressed="${pins[p.id] === t.key}" onclick="pin(${i},${j})">
- <div>${tag(t)}<div>${esc(t.rule)}</div></div><strong>${esc(t.detail)}</strong>${icon(pins[p.id] === t.key ? "pin-off" : "pin")}</button>`,
-        )
-        .join("")}`;
-    })
-    .join("");
+  const first = featured(p);
+  const remaining = p.titles.filter((t) => !first.includes(t));
+  const line = (
+    t,
+  ) => `<button class="earned" aria-label="Pin ${esc(t.name)}" aria-pressed="${pins[p.id] === t.key}" onclick="pin(${i},${p.titles.indexOf(t)})">
+    <div>${tag(t)}<div>${esc(t.rule)}</div></div><strong>${esc(t.detail)}</strong>${icon(pins[p.id] === t.key ? "pin-off" : "pin")}</button>`;
+  return `<div class="caption">Featured · ${first.length}/6 <span>Pin a title to display it in your room</span></div>
+  ${first.map(line).join("")}
+  ${
+    remaining.length
+      ? `<details class="title-archive" ${expand ? "open" : ""}><summary>More earned titles (${remaining.length})</summary>
+    ${remaining.map(line).join("")}</details>`
+      : ""
+  }`;
 }
 function pin(i, j) {
   const p = players[i],
@@ -445,7 +566,11 @@ function pin(i, j) {
   localStorage.titles = JSON.stringify(pins);
   const scroll = dialog.scrollTop;
   draw();
-  profile(players.findIndex((x) => x.id === p.id));
+  profile(
+    players.findIndex((x) => x.id === p.id),
+    0,
+    !!$(".title-archive[open]"),
+  );
   dialog.scrollTop = scroll;
 }
 function boards(p) {
@@ -460,7 +585,7 @@ function boards(p) {
         .join("") || "No matches"
     );
   }
-  return `<h3>Estimated builds</h3><div class="caption">TFT Academy · ${catalog.version} · Games / avg. place</div>
+  return `<h3>Estimated builds</h3><div class="caption">Patch ${catalog.version} · Games / avg. place</div>
   ${list(p.builds, (c) => `<div>${guide(c)}<sub>${esc(c.style)}</sub></div>`)}
   <h3>Most built</h3>${list(p.units, (id) => `<div>${portrait(id)}${esc(catalog.champions[id].name)}</div>`)}
   <h3>3★ rerolls</h3>${list(p.rolls, (id) => `<div>${portrait(id)}${esc(catalog.champions[id].name)}</div>`)}
@@ -603,14 +728,14 @@ async function copyReceipt(i, button) {
 function manage() {
   modal(
     "Manage squad",
-    `${roster.length ? '<button class="dark" onclick="syncAll()">Sync squad</button>' : ""}<p>Set 19 · NA via MetaTFT, LoLCHESS and OP.GG or configured Riot accounts.</p>
+    `${roster.length ? '<button class="dark" onclick="syncAll()">Sync squad</button>' : ""}<p>Set 19 · Ranked and normal games</p>
 <form><input required placeholder="Name#TAG" aria-label="Riot ID" maxlength="42" pattern="[^#]+#[^#]+"><select aria-label="Region">${options(
       ["americas", "europe", "asia", "sea"].map((s) => [s, s]),
       "americas",
     )}</select><button class="dark" >Add & sync</button></form>
 <details><summary>Import Riot match files</summary>Enter the Riot ID above and the player’s PUUID below. Choose one or more TFT Match-v1 JSON files.<input id="uuid" placeholder="PUUID"><input type="file" multiple accept=".json" id="files"></details>
 <p id="msg" role="status"></p>${roster.map((p, i) => `<article><strong>${esc(p.id)}</strong><span data-count="${esc(p.id)}">${p.games.length} games</span> <button onclick="sync(${i})">Sync</button><button aria-label="Remove player" onclick="removePlayer(${i})">${icon("trash-2")}</button></article>`).join("")}
-<p>Saved in this browser. Standard ranked and normal matches only.</p>
+<p>Match history is saved in this browser.</p>
 <button class="dark" onclick="toggleDemo()">${sample ? "Show my squad" : "Show demo squad"}</button> <button onclick="share()">Copy squad link</button>`,
   );
   $("form").onsubmit = (e) => {
@@ -647,14 +772,14 @@ function manage() {
 }
 const fields = () => [$("form input").value.trim(), $("form select").value];
 function persist() {
-  localStorage.ledger = JSON.stringify(roster);
+  storeRoster(roster);
   a = 0;
   b = 1;
   sample = false;
   draw();
   manage();
 }
-function save(id, region, games, source = "Import") {
+function save(id, region, games, source = "Import", rating, archiveTotal) {
   if (!/^[^#]+#[^#]+$/.test(id) || (source === "Import" && !games.length))
     throw Error("Check Riot ID or recent standard games.");
   const old = roster.find((p) => p.id.toLowerCase() === id.toLowerCase());
@@ -715,6 +840,10 @@ function save(id, region, games, source = "Import") {
     id,
     region,
     source,
+    rating:
+      rating === undefined && old?.region === region ? old.rating : rating,
+    archiveTotal:
+      archiveTotal ?? (old?.region === region ? old.archiveTotal : 0),
     synced: new Date().toISOString(),
     games: mergeGames(old?.region === region ? old.games : [], clean),
   };
@@ -722,10 +851,11 @@ function save(id, region, games, source = "Import") {
   else roster.push(p);
 }
 const pending = new Map();
-function fetchGames(id, region) {
-  const key = region + "/" + id.toLowerCase();
+function fetchGames(id, region, page = 1) {
+  const key = region + "/" + id.toLowerCase() + "/" + page;
   if (!pending.has(key)) {
     const q = new URLSearchParams({ id, region, t: Date.now() });
+    if (page > 1) q.set("page", page);
     const req = fetch("/api/sync?" + q, { cache: "no-store" })
       .then(async (r) => {
         if (!r.ok) throw Error("Match service unavailable.");
@@ -739,7 +869,7 @@ function fetchGames(id, region) {
   return pending.get(key);
 }
 function redrawMatches() {
-  localStorage.ledger = JSON.stringify(roster);
+  storeRoster(roster);
   if (sample) return;
   const scroll = dialog.scrollTop;
   const expanded = new Set(
@@ -755,7 +885,12 @@ function redrawMatches() {
   }
   if (dialog.open && openProfile) {
     const i = players.findIndex((p) => p.id === openProfile.id);
-    if (i !== -1) profile(i, openProfile.tab);
+    if (i !== -1) profile(i, openProfile.tab, !!$(".title-archive[open]"));
+    else if (
+      openProfile.tab === 4 &&
+      roster.some((p) => p.id === openProfile.id && !p.games.length)
+    )
+      openRoom(roster.findIndex((p) => p.id === openProfile.id));
     else dialog.close();
     dialog.scrollTop = scroll;
   }
@@ -769,7 +904,25 @@ function redrawMatches() {
 async function updatePlayer(id, region) {
   const initial = roster.find((p) => p.id.toLowerCase() === id.toLowerCase());
   const previous = initial?.games;
-  const { source, games, partial } = await fetchGames(id, region);
+  const { source, games, partial, rating, archive } = await fetchGames(
+    id,
+    region,
+  );
+  const pages = archivePages(
+    archive,
+    initial?.region === region ? initial.archiveTotal : 0,
+  );
+  const older = [];
+  let missing = false;
+  for (const page of pages) {
+    try {
+      const batch = await fetchGames(id, region, page);
+      older.push(...batch.games);
+    } catch {
+      missing = true;
+      break;
+    }
+  }
   // Do not undo removals, imports or region changes made while waiting.
   const current = roster.find((p) => p.id.toLowerCase() === id.toLowerCase());
   if (current !== initial || current?.games !== previous) return "";
@@ -778,11 +931,19 @@ async function updatePlayer(id, region) {
     previous.length &&
     (!games.length ||
       (games[0].mid !== previous[0].mid && previous[0].time > games[0].time));
-  save(id, region, games, source);
+  save(
+    id,
+    region,
+    [...older, ...games],
+    source,
+    rating,
+    missing ? undefined : archive?.total,
+  );
+  if (missing) return id + " · older games pending";
   return stale
     ? id + " · kept newer saved games"
     : partial
-      ? id + " · " + source + " only"
+      ? id + " · partial update"
       : "";
 }
 async function syncAll(automatic = false) {
@@ -862,6 +1023,9 @@ Object.assign(window, {
     draw();
   },
   profile,
+  openRoom,
+  goStage,
+  celebrate,
   viewAwards,
   filterBuilds,
   pin,
