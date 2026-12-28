@@ -1,19 +1,19 @@
 # Tactician Ledger
 
-The default Americas squad uses the four Riot IDs in stats.js. On first use, previous local squads are backed up in preSquadLedger before migration. Saved matches stay with their original player. Removed squad members are not re-added on reload.
+Set 19 TFT stats for a small NA squad. Run on Node 24 with `npm ci` and `npm start`. Open http://127.0.0.1:3000. Run `npm test` for scoring, migration and data checks. `npm run build` creates static assets in dist. Vercel also serves api/sync.js.
 
-The leaderboard shows **Demo stats** until you import or sync standard games. Demo placements are simulated for the four names. The live view includes only players with matches in the selected queue. Use Manage squad → Sync squad to refresh everyone sequentially. Keep the dialog open during sync.
+## Matches
 
-Click a row to compare players or pin an earned title in this browser. Titles use the selected sample, including ties. Shared match receipts include only selected players with matching game IDs. The copy button copies the result and Riot IDs to your clipboard.
+The default squad is in stats.js. The initial OP.GG snapshot contains public ranked and normal results for those IDs, up to 20 per person. Empty profiles keep their slot but get no rank or titles. Results are cached in local storage. On page load, the default squad refreshes if the last check is over ten minutes old. Manage squad supports manual sync, local Riot Match V1 JSON imports and a separate simulated demo. Sync will keep a newer local result if public data is behind. Public profiles may lag behind actual games. OP.GG summaries lack reliable damage and knockout counts. Missing counters don't earn awards.
 
-Use Node 24. Run `npm ci`, then `npm start` and open http://127.0.0.1:3000. Run `npm test` for the scoring tests.
+The server can optionally use RIOT_API_KEY (or API_KEY) from a private .env or Vercel production Secret. Hosted Riot access is limited to the configured Americas squad. The public NA fallback reads only the match summaries on [OP.GG](https://op.gg/tft/), without account identifiers or any third-party credentials. No key is needed for this path. Squad links include only Riot IDs and regions. Local additions, imports, removals and pins stay in that browser.
 
-## Real games
+Regenerate the bundled public data with `npm run data:matches`. Review the diff before committing. Run `npm run data:catalog` to refresh the Set 19 build references from [TFT Academy](https://tftacademy.com/tierlist/comps) and champion metadata from [Riot Data Dragon](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/en_US/tft-champion.json). Both commands need network access. The game patch and the Data Dragon asset version use different numbering.
 
-Create a local .env containing RIOT_API_KEY with your [Riot TFT developer key](https://developer.riotgames.com/). API_KEY is accepted for compatibility with TFT-Tracker. Restart after changing the key. Never commit it. Development keys expire and must be renewed.
+## Titles
 
-Manage squad → enter Name#TAG and select the routing region → Add & sync. The server looks up Riot Account V1 and fetches TFT Match V1 details for the last 20 IDs per player. Only normal and ranked games (1090, 1100) are kept. Queue filters apply before the game limit. Other modes can reduce the sample. Sync each player to refresh. Account and ID lists cache for five minutes, match details for a day in memory. Requests are paced so first sync can take around 30 seconds.
+Players with three or more filtered games can earn every applicable shared title. Click a player to see requirements, pin a title, inspect frequent picks and view individual final boards. Awards has the exclusive and shared lists plus a searchable build index.
 
-Without a key use the demo or import raw Riot Match V1 JSON files with your PUUID and Riot ID. Imports merge by match ID. Live sync replaces that player's history. Squad and snapshots live in browser local storage. A copied squad link contains names, tags and regions in the URL fragment. Recipients must sync or import their own snapshots. Share only with trusted friends.
-
-The server binds to loopback by default. Keep it private. Before public hosting add authentication, per-user rate limits and review Riot production access and policies. No Riot credentials are sent to the browser.
+* Build matches estimate final board similarity with a 60% reference-unit minimum, carry/core checks and extra weight for itemized core units. The last board is evidence of the comp, not a record of actual shop rolls.
+* Reroll boards have two low-cost three-stars, a low-cost three-star with two or more items, or an invested carry on a matched reroll guide. Unit-specific reroll titles require hitting that low-cost three-star in two games. Carry and trait frequency counts each game once.
+* Exclusive titles rank by cumulative result within the selected sample. Ties use the latest qualifying game, then Riot ID. No qualifying score leaves an award vacant. Each browser recalculates from the selected roster, queue and sample. Only common match IDs count in rivalries.

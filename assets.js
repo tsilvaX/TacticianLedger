@@ -1,0 +1,18 @@
+export const files = {
+  "/": "index.html",
+  "/snapshot.json": "snapshot.json",
+  "/catalog.js": "catalog.js",
+  "/titles.js": "titles.js",
+  "/app.js": "app.js",
+  "/stats.js": "stats.js",
+  "/style.css": "style.css",
+  "/king.svg": "king.svg",
+  "/icons.js": "node_modules/lucide/dist/umd/lucide.min.js",
+};
+for (const name of ["dm-sans", "bricolage-grotesque"])
+  files["/" + name + ".woff2"] =
+    "node_modules/@fontsource-variable/" +
+    name +
+    "/files/" +
+    name +
+    "-latin-wght-normal.woff2";

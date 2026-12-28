@@ -1,3 +1,4 @@
+import { board, analyze } from "./titles.js";
 export const squad = [
   "Thorns#ESP",
   "HomelessSlayer94#142",
@@ -18,102 +19,142 @@ export function seedRoster(saved, migrated) {
   return [...initial, ...byId.values()];
 }
 
+// Shared milestones are independent of the rest of the squad.
 export const awards = [
   [
     "Main Character",
-    "Highest first-place rate",
+    "Win at least 15% of games",
     "crown",
     (g) => g.placement === 1,
+    0.15,
   ],
-  ["Trust Fund Baby", "Most gold left on average", "coins", (g) => g.gold_left],
+  [
+    "Trust Fund Baby",
+    "Average 15+ unspent gold",
+    "coins",
+    (g) => g.gold_left,
+    15,
+  ],
   [
     "Lobby Bully",
-    "Most damage per game",
+    "Average 60+ player damage",
     "swords",
     (g) => g.total_damage_to_players,
+    60,
   ],
   [
     "Airport Speedrun",
-    "Highest eighth-place rate",
+    "Go eighth at least 15% of the time",
     "skull",
     (g) => g.placement === 8,
+    0.15,
   ],
   [
     "Pokémon Trainer",
-    "Most three-stars per game",
+    "Average at least one 3★ per game",
     "star",
-    (g) => g.units.filter((u) => u.tier === 3).length,
+    (g) => g.units.filter((u) => u.tier >= 3).length,
+    1,
   ],
   [
     "Lobby Cleaner",
-    "Most knockouts per game",
+    "Average two or more KOs",
     "ghost",
     (g) => g.players_eliminated,
+    2,
   ],
   [
     "First Loser",
-    "Highest second-place rate",
+    "Go second in at least 20% of games",
     "medal",
     (g) => g.placement === 2,
+    0.2,
   ],
-  ["Fast 9 Merchant", "Highest average level", "trending-up", (g) => g.level],
-  ["Top 4n’t", "Highest fifth-place rate", "frown", (g) => g.placement === 5],
-  ["Plot Armor", "Highest top-four rate", "shield", (g) => g.placement <= 4],
+  [
+    "Fast 9 Merchant",
+    "Average level 9 or higher",
+    "trending-up",
+    (g) => g.level,
+    9,
+  ],
+  [
+    "Top 4n’t",
+    "Finish fifth in 15%+ of games",
+    "frown",
+    (g) => g.placement === 5,
+    0.15,
+  ],
+  [
+    "Plot Armor",
+    "Top four in 65%+ of games",
+    "shield",
+    (g) => g.placement <= 4,
+    0.65,
+  ],
   [
     "Died Rich",
-    "Highest rate of bot fours with 30+ gold",
+    "Bot four with 30+ gold in 10%+ of games",
     "wallet",
     (g) => g.placement > 4 && g.gold_left >= 30,
+    0.1,
   ],
   [
     "Cardio",
-    "Highest rate of top fours with no KOs",
+    "Top four with no KOs in 25%+ of games",
     "footprints",
-    (g) => g.placement <= 4 && g.players_eliminated === 0,
+    (g) =>
+      g.players_eliminated == null
+        ? null
+        : g.placement <= 4 && g.players_eliminated === 0,
+    0.25,
   ],
   [
     "Just One More",
-    "Highest rate of bot fours with a three-star",
+    "Bot four with a 3★ in 20%+ of games",
     "dices",
-    (g) => g.placement > 4 && g.units.some((u) => u.tier === 3),
+    (g) => g.placement > 4 && g.units.some((u) => u.tier >= 3),
+    0.2,
   ],
   [
     "Paid Actor",
-    "Highest rate of bot fours with 60+ damage",
+    "Bot four with 60+ damage in 10%+ of games",
     "drama",
-    (g) => g.placement > 4 && g.total_damage_to_players >= 60,
+    (g) =>
+      g.total_damage_to_players == null
+        ? null
+        : g.placement > 4 && g.total_damage_to_players >= 60,
+    0.1,
   ],
   [
     "Win Con",
-    "Highest rate of wins with zero gold",
+    "Win with zero gold in 10%+ of games",
     "banknote",
     (g) => g.placement === 1 && g.gold_left === 0,
+    0.1,
   ],
 ];
 export function stats(p) {
-  const n = p.games.length;
-  const mean = (fn) =>
-    n ? p.games.reduce((a, g) => a + Number(fn(g)), 0) / n : 0;
+  const games = p.games.map(board);
+  const n = games.length;
+  const mean = (fn) => {
+    const values = games.map(fn);
+    return n && values.every((v) => v != null)
+      ? values.reduce((s, v) => s + Number(v), 0) / n
+      : null;
+  };
   let streak = 0,
     best = 0;
-  for (const g of p.games)
+  for (const g of games)
     best = Math.max(best, (streak = g.placement <= 4 ? streak + 1 : 0));
   return {
     ...p,
+    games,
     n,
     best,
     avg: mean((g) => g.placement),
     values: awards.map((a) => mean(a[3])),
-    tag: null,
+    ...analyze(games),
   };
-}
-export function leaders(players) {
-  return awards.map((a, i) => {
-    const max = Math.max(...players.map((p) => p.values[i]));
-    const winners = players.filter((p) => max > 0 && p.values[i] === max);
-    for (const p of winners) p.tag ??= i;
-    return winners;
-  });
 }
 export function versus(a, b) {
   const shared = a.games.flatMap((g) => {
@@ -136,6 +177,7 @@ export function demo() {
         1;
       return {
         mid: "Game " + (20 - j),
+        set: 19,
         queue: j % 4 ? 1100 : 1090,
         placement: r,
         level: r < 5 ? 9 : 8,
@@ -145,12 +187,14 @@ export function demo() {
             : ((j * 7 + i) % 13) + (i === 3 ? 12 : 0),
         total_damage_to_players: 91 - r * 8 + (i === 2 ? 40 : 0),
         players_eliminated: r === 8 ? 0 : (j + i) % 3,
-        units: [
-          {
-            character_id: ["Ahri", "Garen", "Jinx", "Zed"][(i + j) % 4],
-            tier: (i === 1 && j % 2 === 0) || j % 5 === 0 ? 3 : 2,
-          },
-        ],
+        units: (j % 3 === 0 || i === 1
+          ? ["Draven", "Kaisa", "Braum", "Olaf", "Illaoi", "Vayne", "Swain"]
+          : ["Yorick", "Kayle", "Bard", "Galio", "Locke", "Swain", "Mel"]
+        ).map((unit, k) => ({
+          character_id: "DA_" + unit + "19",
+          tier: k === 0 && (i === 1 || j % 3 === 0) ? 3 : 2,
+          items: k < 3 ? 3 : 0,
+        })),
         traits: [],
       };
     }),
@@ -191,7 +235,7 @@ export function receipt({ entries }) {
       "g for next game."
     );
   const carried = entries.find(
-    ({ game: g }) => g.placement === 4 && !g.players_eliminated,
+    ({ game: g }) => g.placement === 4 && g.players_eliminated === 0,
   );
   if (carried)
     return (
