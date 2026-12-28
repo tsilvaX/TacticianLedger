@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 260">
+<defs>
+<g id="star" fill="#fff"><path d="M0 -19 Q3 -3 16 0 Q3 3 0 19 Q-3 3 -16 0 Q-3 -3 0 -19Z"/></g>
+<g id="coin" fill="#ffb42d"><ellipse rx="21" ry="29"/><ellipse cx="-6" rx="20" ry="29" fill="#ffe356"/><path d="M-6 -14L2 0 -6 14 -14 0Z"/></g>
+</defs>
+<g stroke="#191827" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<path fill="#bc9bff" d="M70 260L118 206 65 181 148 169 106 88 194 137 211 60 254 115 368 52 331 138 447 114 377 184 470 211 378 231 410 260"/>
+<use href="#star" x="98" y="62"/><use href="#star" x="395" y="77"/><use href="#coin" transform="translate(427 161) rotate(33) scale(.75)"/><use href="#coin" transform="translate(53 210) rotate(-30)"/>
+<path fill="#313550" stroke-width="6" d="M190 211Q92 122 102 175Q104 213 167 250M318 218Q418 143 403 202Q389 240 329 256"/>
+<path fill="#353856" stroke-width="6" d="M132 275Q102 193 173 105C226 33 332 57 353 144Q368 193 360 270"/>
+<path fill="#fffdf5" d="M158 270Q127 209 181 142Q211 101 248 141Q315 91 339 178Q360 242 333 270"/>
+<path fill="#ffce36" stroke-width="5" d="M171 108L134 49 188 65 203 17 238 54 283 23 272 80Q217 75 171 108Z"/>
+<g fill="#ffdf48"><circle cx="134" cy="49" r="7"/><circle cx="203" cy="17" r="7"/><circle cx="283" cy="23" r="7"/></g>
+<path fill="#ff7295" d="M198 61L207 45 222 55 213 70Z"/>
+<g transform="rotate(-9 250 150)"><path fill="#191827" d="M150 125H245L259 132 271 125H352V141H343Q337 187 309 185Q277 187 271 146H245Q238 190 205 185Q174 185 168 141H150Z"/>
+<path stroke="white" stroke-width="6" d="M184 153L199 138M199 157L217 139M289 153L304 138M304 157L322 139"/>
+<path fill="#ff972d" d="M233 187Q262 239 283 185"/><path fill="#ffce36" d="M228 186Q257 157 287 184Q261 198 228 186Z"/>
+<path stroke="#ffa09f" stroke-width="9" d="M184 191h15M317 191h15"/></g>
+<path fill="none" stroke-width="6" d="M115 127l-26 -13M127 113l-9 -17M361 99l10 -17"/>
+<use href="#star" x="143" y="226"/><use href="#star" x="372" y="155"/>
+</g></svg>
