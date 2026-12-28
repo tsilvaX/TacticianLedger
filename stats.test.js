@@ -1,5 +1,10 @@
 import { assignTitles, board } from "./titles.js";
-import { publicMatches } from "./public-games.js";
+import {
+  publicMatches,
+  metaMatches,
+  publicHistory,
+  chessMatches,
+} from "./public-games.js";
 import snapshot from "./snapshot.json" with { type: "json" };
 import { catalog } from "./catalog.js";
 import { test } from "node:test";
@@ -11,7 +16,8 @@ import {
   demo,
   squad,
   seedRoster,
-  sharedGames,
+  matchHistory,
+  mergeGames,
   receipt,
 } from "./stats.js";
 const player = (places) =>
@@ -106,7 +112,11 @@ test("match receipts filter solo games and sort players by placement", () => {
       ],
     },
   ];
-  const games = sharedGames(players);
+  assert.deepEqual(
+    matchHistory(players).map((g) => g.mid),
+    [3, 2, 1],
+  );
+  const games = matchHistory(players, true);
   assert.deepEqual(
     games.map((g) => g.mid),
     [3, 1],
@@ -194,4 +204,127 @@ test("verified snapshot contains only Set 19 standard games", () => {
       assert.ok(!("puuid" in game));
     }
   }
+});
+const sampleMeta = {
+  summoner: {
+    riot_id: "Player#NA1",
+    summoner_region: "na1",
+    is_profile_hidden: false,
+  },
+  matches: [
+    {
+      riot_match_id: "NA1_22",
+      match_timestamp: 2000000,
+      game_duration: 1000,
+      queue_id: 1100,
+      placement: 6,
+      tft_set: "TFTSet19",
+      summary: {
+        level: 7,
+        player_ids: ["private"],
+        total_damage_to_players: 0,
+        units: [
+          { character_id: "DA_Draven19", tier: 3, itemNames: ["one", "two"] },
+        ],
+      },
+    },
+  ],
+};
+test("MetaTFT checks identity, privacy, queue, set and normalized game times", () => {
+  const id = "Player#NA1",
+    m = sampleMeta.matches[0];
+  const games = metaMatches(
+    {
+      ...sampleMeta,
+      matches: [m, { ...m, queue_id: 1160 }, { ...m, tft_set: "TFTSet18" }],
+    },
+    id,
+  );
+  assert.equal(games.length, 1);
+  assert.equal(games[0].time, 1000000);
+  assert.equal(games[0].units[0].items, 2);
+  assert.ok(!JSON.stringify(games).includes("private"));
+  assert.throws(() => metaMatches(sampleMeta, "Someone#Else"));
+  assert.throws(() =>
+    metaMatches(
+      {
+        ...sampleMeta,
+        summoner: { ...sampleMeta.summoner, is_profile_hidden: true },
+      },
+      id,
+    ),
+  );
+  assert.deepEqual(metaMatches({ ...sampleMeta, matches: [] }, id), []);
+  const p = stats({ games });
+  for (const i of [1, 2, 5, 10]) assert.equal(p.values[i], null);
+});
+test("LoLCHESS adds only the requested participant and fills missing fields for the same game", () => {
+  const p = {
+    gameName: "Player",
+    tagLine: "NA1",
+    placement: 6,
+    level: 7,
+    goldLeft: 12,
+    puuid: "private",
+    traits: [{ name: "DA_Frontman19", style: 1, num_units: 4 }],
+    units: [{ character_id: "DA_Draven19", tier: 3, items: ["one", "two"] }],
+  };
+  const d = {
+    matches: [
+      {
+        season: "set19",
+        shard: "na1",
+        queueId: 1100,
+        matchId: 22,
+        gameCreatedAt: 2000000,
+        gameLength: 1000,
+        participants: [{ ...p, tagLine: "NA2", placement: 2 }, p],
+      },
+    ],
+  };
+  const games = chessMatches(d, "player#na1");
+  assert.equal(games[0].placement, 6);
+  assert.ok(!JSON.stringify(games).includes("private"));
+  assert.throws(() => chessMatches(d, "player#na3"));
+  const merged = mergeGames(games, metaMatches(sampleMeta, "Player#NA1"));
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].gold_left, 12);
+  assert.deepEqual(merged[0].traits, [{ name: "Frontman", count: 4 }]);
+});
+test("a short or stale history never evicts newer games, repeats IDs or exceeds 20", () => {
+  const saved = Array.from({ length: 20 }, (_, i) => ({
+    mid: String(i + 1),
+    time: i + 1,
+  }));
+  const updated = mergeGames(saved, [
+    saved[0],
+    { mid: "new", time: 30 },
+    saved[19],
+  ]);
+  assert.deepEqual(
+    updated.map((g) => g.mid),
+    [
+      "new",
+      ...saved
+        .slice(1)
+        .reverse()
+        .map((g) => g.mid),
+    ],
+  );
+  assert.deepEqual(mergeGames(updated, saved.slice(0, 2)), updated);
+});
+test("uncached public reads survive a provider outage and fail visibly if all are down", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(init.cache, "no-store");
+    if (url.includes("metatft")) return Response.json(sampleMeta);
+    return new Response(null, { status: 503 });
+  });
+  const result = await publicHistory("Player#NA1");
+  assert.equal(result.games[0].mid, "NA1_22");
+  assert.equal(result.partial, true);
+  assert.equal(fetch.mock.callCount(), 3);
+  fetch.mock.mockImplementation(
+    async () => new Response(null, { status: 503 }),
+  );
+  await assert.rejects(publicHistory("Player#NA1"));
 });

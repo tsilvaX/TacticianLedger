@@ -145,9 +145,12 @@ function exclusiveAwards(players) {
       .filter((p) => p.n >= 3)
       .map((player) => {
         const games = score ? player.games : (player.builds[0]?.hits ?? []);
-        const value = score
-          ? games.reduce((v, g) => v + score(g), 0)
-          : games.length;
+        const scores = score ? games.map(score) : [];
+        const value = scores.some((v) => v == null)
+          ? null
+          : score
+            ? scores.reduce((v, n) => v + n, 0)
+            : games.length;
         const last = games.find((g) => !score || score(g) > 0)?.time ?? 0;
         return { player, value, last };
       })

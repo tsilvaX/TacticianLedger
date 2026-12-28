@@ -476,20 +476,6 @@ button:disabled {
 .card .caption button {
   margin: 0;
 }
-.card .finisher {
-  width: 100%;
-  font-size: 14px;
-  text-align: left;
-}
-.finisher span:last-child {
-  margin-left: auto;
-  color: var(--muted);
-  white-space: nowrap;
-  font-size: 12px;
-}
-.finisher .place {
-  flex: none;
-}
 .slip h3 {
   min-height: 2.4em;
   font: 750 20px/1.2 BG;
@@ -943,11 +929,155 @@ dialog .segmented button {
 .boardRow > div {
   flex-wrap: wrap;
 }
+header a {
+  color: inherit;
+}
+#syncBar {
+  margin: -6px 0 14px;
+  gap: 14px;
+}
+.refresh {
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: #23342c;
+  border: 1px solid #456247;
+  flex: none;
+}
+.refresh:hover {
+  background: #31473b;
+}
+.refresh:disabled svg {
+  animation: spin 1.3s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .refresh:disabled svg {
+    animation: none;
+  }
+}
+#receipts .grid {
+  align-items: start;
+}
+.game {
+  margin: 0;
+  border-top: var(--divider);
+}
 .game summary {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  list-style: none;
+  font-weight: 700;
+  color: #f6f3ff;
+  padding: 12px 0;
   font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.game summary::-webkit-details-marker {
+  display: none;
 }
 .game summary .place {
-  margin-right: 6px;
+  flex: none;
+}
+.game summary sub {
+  font-size: 12px;
+  color: #c9bbef;
+}
+.game summary svg {
+  margin-left: auto;
+  color: var(--lavender);
+}
+.game[open] summary svg {
+  transform: rotate(180deg);
+}
+.game summary:hover,
+.game[open] summary {
+  color: var(--lime);
+}
+.game .board {
+  gap: 10px 6px;
+  margin: 0;
+  padding: 12px 8px;
+  border-radius: 13px;
+  background: #111119;
+  justify-content: center;
+}
+.game .caption {
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 0 14px;
+  font-size: 12px;
+}
+.game .caption button {
+  gap: 3px;
+  font-size: 12px;
+}
+.game .caption svg {
+  width: 15px;
+}
+.unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 49px;
+  color: #dfdcec;
+  font-size: 10px;
+  font-weight: 650;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.unit .portrait,
+.unit .portrait img,
+.unknown {
+  height: 46px;
+  width: 46px;
+}
+.unknown {
+  display: grid;
+  place-items: center;
+  background: #322a49;
+  border-radius: 8px;
+}
+.unit img {
+  border: 2px solid var(--cost, #9aa0b5);
+}
+.cost2 {
+  --cost: #59ce95;
+}
+.cost3 {
+  --cost: #649ffd;
+}
+.cost4 {
+  --cost: #c276f5;
+}
+.cost5,
+.cost6,
+.cost7 {
+  --cost: #ffda74;
+}
+@media (max-width: 620px) {
+  #receipts article h2:has(+ select) {
+    width: 100%;
+    margin-bottom: 7px;
+  }
+  #historyFilter {
+    margin-right: auto;
+    max-width: 50%;
+  }
+  .refresh {
+    padding: 7px 9px;
+  }
+  #syncBar {
+    line-height: 1.6;
+  }
+  .slip {
+    padding: 18px;
+  }
 }
 dialog .caption .dark {
   padding: 7px 10px;

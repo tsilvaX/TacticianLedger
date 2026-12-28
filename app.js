@@ -7,7 +7,8 @@ import {
   squad,
   versus,
   seedRoster,
-  sharedGames,
+  matchHistory,
+  mergeGames,
   receipt,
 } from "./stats.js";
 const $ = (s) => document.querySelector(s),
@@ -34,7 +35,9 @@ const roster = seedRoster(
   JSON.parse(localStorage.ledger || "[]"),
   localStorage.rosterVersion === "1",
 );
-const snapshot = await fetch("/snapshot.json").then((r) => r.json());
+const snapshot = await fetch("/snapshot.json")
+  .then((r) => r.json())
+  .catch(() => ({ players: {} }));
 for (const p of roster) {
   if (!p.games.every((g) => g.set === 19)) {
     localStorage["previous-" + p.id] = JSON.stringify(p.games);
@@ -44,18 +47,22 @@ for (const p of roster) {
   if (
     p.region === "americas" &&
     initial?.length &&
-    (!p.games.length ||
-      (p.source === "OP.GG" && initial[0].time > p.games[0].time))
+    p.source !== "Import" &&
+    (!p.games.length || initial[0].time > p.games[0].time)
   ) {
-    p.games = initial;
-    p.source = "OP.GG";
+    p.games = mergeGames(p.games, initial);
+    p.source = snapshot.sources?.[p.id] ?? "OP.GG";
     p.synced = snapshot.asOf;
   }
 }
 localStorage.ledger = JSON.stringify(roster);
 localStorage.rosterVersion = "1";
 const pins = JSON.parse(localStorage.titles || "{}");
-let sample = false,
+let syncing = false,
+  syncStatus = "",
+  openProfile = null,
+  historyFilter = "",
+  sample = false,
   titleView = "Exclusive",
   receiptOffset = 0,
   page = 0,
@@ -169,7 +176,9 @@ function draw() {
       [5, 10, 20].map((v) => [v, "Last " + v + " games"]),
       count,
     )}</select></article>
+${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
 <div id="body"></div>`;
+  renderSync();
   $("#queue").onchange = (e) => {
     queue = +e.target.value;
     a = 0;
@@ -228,17 +237,34 @@ function table() {
     )
     .join(
       "",
-    )}${sample ? "" : roster.map((p, index) => (players.some((x) => x.id === p.id) ? "" : `<button class="row player waiting" onclick="manage()"><span class="rank">–</span><div class="who">${avatar({ index })}<div>${name(p)}<sub>#${esc(p.id.split("#")[1])} · 0 games</sub></div></div><span class="empty">${p.games.length ? "No games in this queue" : "No Set 19 games yet"}</span>${icon("chevron-right")}</button>`)).join("")}</div>
-${sample ? "" : sourceNote()}`;
+    )}${sample ? "" : roster.map((p, index) => (players.some((x) => x.id === p.id) ? "" : `<button class="row player waiting" onclick="manage()"><span class="rank">–</span><div class="who">${avatar({ index })}<div>${name(p)}<sub>#${esc(p.id.split("#")[1])} · 0 games</sub></div></div><span class="empty">${p.games.length ? "No games in this queue" : "No Set 19 games yet"}</span>${icon("chevron-right")}</button>`)).join("")}</div>`;
 }
-function sourceNote() {
+const timeLabel = (ms) =>
+  new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function dateLabel(ms) {
+  return (
+    new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" }) +
+    " · " +
+    timeLabel(ms)
+  );
+}
+function renderSync() {
+  const bar = $("#syncBar");
+  if (!bar) return;
+  const sources = [
+    ...new Set(players.flatMap((p) => (p.source || "Import").split(" + "))),
+  ].join(" + ");
   const latest = Math.max(
-    ...players.flatMap((p) => p.games.map((g) => g.time)),
+    ...players.map((p) => p.games[0].endedAt || p.games[0].time),
   );
-  const src = [...new Set(players.map((p) => p.source || "Import"))].join(
-    " · ",
-  );
-  return `<div class="sources"><span>${esc(src)}${Number.isFinite(latest) ? " · Latest game " + new Date(latest).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : ""}</span><button onclick="manage()">${icon("refresh-cw")} Sync</button></div>`;
+  const note = [
+    sources,
+    Number.isFinite(latest) ? "Latest game " + dateLabel(latest) : "",
+    syncing ? "Checking matches…" : syncStatus,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  bar.innerHTML = `<span>${esc(note)}</span><button class="refresh" onclick="syncAll()" ${syncing ? "disabled" : ""}>${icon("refresh-cw")}${syncing ? "Refreshing…" : "Refresh"}</button>`;
 }
 function awardsView() {
   const exclusive = titleView === "Exclusive";
@@ -270,7 +296,7 @@ function viewAwards(t) {
 function portrait(id, tier) {
   const c = catalog.champions[id];
   if (!c) return "";
-  return `<span class="portrait" title="${esc(c.name)} · ${c.cost}g"><img loading="lazy" alt="${esc(c.name)}" src="https://ddragon.leagueoflegends.com/cdn/${catalog.patch}/img/tft-champion/${encodeURIComponent(c.icon)}">${tier ? "<span>" + "★".repeat(Math.min(4, Math.max(0, tier))) + "</span>" : ""}</span>`;
+  return `<span class="portrait cost${c.cost}" title="${esc(c.name)} · ${c.cost}g"><img loading="lazy" alt="${esc(c.name)}" src="https://ddragon.leagueoflegends.com/cdn/${catalog.patch}/img/tft-champion/${encodeURIComponent(c.icon)}">${tier ? "<span>" + "★".repeat(Math.min(4, Math.max(0, tier))) + "</span>" : ""}</span>`;
 }
 function guide(c) {
   return `<a target="_blank" rel="noopener noreferrer" href="https://tftacademy.com/tierlist/comps/${encodeURIComponent(c.slug)}">${esc(c.name)} ${icon("arrow-up-right")}</a>`;
@@ -366,6 +392,7 @@ function metrics(x, y) {
     .join("");
 }
 function modal(title, html) {
+  openProfile = null;
   dialog.innerHTML =
     "<article><h2>" +
     title +
@@ -373,7 +400,7 @@ function modal(title, html) {
     icon("x") +
     "</button></article>" +
     html;
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
   icons();
 }
@@ -387,6 +414,7 @@ function profile(i, tab = 0) {
   <div class="segmented">${["Titles · " + p.titles.length, "Boards", "Stats", "History"].map((name, j) => `<button class="${tab === j ? "active" : ""}" onclick="profile(${i},${j})">${name}</button>`).join("")}</div>
   ${[() => titleList(p, i), () => boards(p), () => metrics(p), () => historyView(p)][tab]()}`,
   );
+  openProfile = { id: p.id, tab };
 }
 function titleList(p, i) {
   if (p.n < 3) return "Play three games to unlock titles.";
@@ -439,18 +467,44 @@ function boards(p) {
   <h3>Traits · 3+ units</h3>${list(p.traits, esc)}
   <details><summary>How boards are scored</summary><p>Builds are estimates based on final units and itemized carries. Reroll counts two low-cost three-stars, one with at least two items, or an itemized reroll guide carry. Riot doesn’t report shop clicks.</p></details>`;
 }
-function historyView(p) {
-  return p.games
-    .map(
-      (
-        g,
-      ) => `<details class="game"><summary>${chip(g.placement)} ${g.comp ? esc(g.comp.name) : "Flex"} · Lv ${g.level} · ${g.gold_left}g</summary>
- <p>${g.queue === 1100 ? "Ranked" : "Normal"} · ${g.time ? new Date(g.time).toLocaleDateString() : esc(g.mid)} ${g.reroll ? "· Reroll" : ""}</p>
- <div class="board">${g.units.map((u) => portrait(championId(u.character_id), u.tier) || esc(u.character_id)).join("")}</div>
- <p>${g.units.map((u) => esc(catalog.champions[championId(u.character_id)]?.name ?? u.character_id) + " " + u.tier + "★").join(" · ")}</p>
- ${g.comp ? guide(g.comp) : ""}</details>`,
-    )
+function gameMeta(g) {
+  return (
+    (g.time ? dateLabel(g.endedAt ?? g.time) : esc(g.mid)) +
+    " · " +
+    (g.queue === 1100 ? "Ranked" : "Normal")
+  );
+}
+function compName(g) {
+  if (g.comp) return g.comp.name;
+  const unit = g.units.find((u) => u.items >= 2 || u.tier >= 3);
+  const champ = unit && catalog.champions[championId(unit.character_id)];
+  return champ ? champ.name + " flex" : "Flex";
+}
+function gameDetails(player, g, inline = false) {
+  const units = g.units
+    .map((u) => {
+      const id = championId(u.character_id);
+      const label = esc(catalog.champions[id]?.name ?? u.character_id);
+      return `<span class="unit">${portrait(id, u.tier) || '<span class="unknown">' + u.tier + "★</span>"}<span>${label}</span></span>`;
+    })
     .join("");
+  const info = [
+    "Lv " + g.level,
+    g.reroll ? "Reroll" : "",
+    g.gold_left == null ? "" : g.gold_left + "g",
+    g.total_damage_to_players == null ? "" : g.total_damage_to_players + " dmg",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const comp = esc(compName(g));
+  return `<details class="game" data-board="${esc([inline, player.id, g.mid].join("/"))}">
+    <summary>${chip(g.placement)}<span>${inline ? name(player) : comp}<sub>${inline ? comp : gameMeta(g)}</sub></span>${icon("chevron-down")}</summary>
+    <div class="board">${units}</div>
+    <div class="caption">${info}${inline ? `<button onclick="profile(${players.indexOf(player)},3)">History ${icon("arrow-up-right")}</button>` : g.comp ? guide(g.comp) : ""}</div>
+  </details>`;
+}
+function historyView(p) {
+  return p.games.map((g) => gameDetails(p, g)).join("");
 }
 function challenge(i) {
   dialog.close();
@@ -461,28 +515,56 @@ function challenge(i) {
   window.scrollTo(0, 0);
 }
 function matches() {
-  return sharedGames(
-    page === 1 ? [players[a], players[b]].filter(Boolean) : players,
+  if (page === 1)
+    return matchHistory([players[a], players[b]].filter(Boolean), true);
+  const games = matchHistory(players, historyFilter === "shared");
+  if (!historyFilter || historyFilter === "shared") return games;
+  return games.filter((m) =>
+    m.entries.some((e) => e.player.id === historyFilter),
   );
 }
 function showReceipts() {
+  if (
+    !players.some((p) => p.id === historyFilter) &&
+    historyFilter !== "shared"
+  )
+    historyFilter = "";
   const list = matches(),
     box = $("#receipts");
-  if (!list.length) return;
+  if (page === 1 && !list.length) return;
+  if (receiptOffset >= list.length) receiptOffset = 0;
   const end = Math.min(receiptOffset + 3, list.length);
-  box.innerHTML = `<article><h2>${icon("scroll-text")}Match receipts</h2><span>${receiptOffset + 1}–${end} / ${list.length}</span>
+  box.innerHTML = `<article><h2>${icon("scroll-text")}Match history</h2>
+  ${page === 0 ? `<select id="historyFilter" aria-label="Filter match history">${options([["", "All games"], ["shared", "Shared games"], ...players.map((p) => [esc(p.id), esc(p.id)])], esc(historyFilter))}</select>` : ""}
+  ${
+    list.length
+      ? `<span>${receiptOffset + 1}–${end} / ${list.length}</span>
   <button aria-label="Newer games" onclick="shiftReceipts(-3)" ${receiptOffset === 0 ? "disabled" : ""}>${icon("chevron-left")}</button>
-  <button aria-label="Older games" onclick="shiftReceipts(3)" ${end === list.length ? "disabled" : ""}>${icon("chevron-right")}</button></article>
-  <div class="grid">${list
-    .slice(receiptOffset, end)
-    .map(
-      (m, i) =>
-        `<div class="card slip"><div class="caption">${sample ? "Demo · " + esc(m.mid) : new Date(m.time).toLocaleDateString()} · ${m.queue === 1100 ? "Ranked" : "Normal"}
+  <button aria-label="Older games" onclick="shiftReceipts(3)" ${end === list.length ? "disabled" : ""}>${icon("chevron-right")}</button>`
+      : ""
+  }</article>
+  <div class="grid">${
+    list
+      .slice(receiptOffset, end)
+      .map(
+        (
+          m,
+          i,
+        ) => `<div class="card slip"><div class="caption">${gameMeta(m.entries[0].game)}
     <button onclick="copyReceipt(${i + receiptOffset},this)" aria-label="Copy match receipt">${icon("copy")}</button></div>
     <h3>${esc(receipt(m))}</h3>
-    ${m.entries.map(({ player, game }) => `<button class="finisher" onclick="profile(${players.indexOf(player)})">${chip(game.placement)}${name(player)}<span>${game.total_damage_to_players == null ? game.gold_left + "g" : game.total_damage_to_players + " dmg"}</span></button>`).join("")}</div>`,
-    )
-    .join("")}</div>`;
+    ${m.entries.map(({ player, game }) => gameDetails(player, game, true)).join("")}</div>`,
+      )
+      .join("") || "No shared games in this selection."
+  }</div>`;
+  const filter = $("#historyFilter");
+  if (filter)
+    filter.onchange = () => {
+      historyFilter = filter.value;
+      receiptOffset = 0;
+      showReceipts();
+      icons();
+    };
 }
 function shiftReceipts(delta) {
   receiptOffset += delta;
@@ -503,8 +585,8 @@ async function copyReceipt(i, button) {
         (game.total_damage_to_players == null
           ? ""
           : game.total_damage_to_players + " dmg · ") +
-        game.gold_left +
-        "g",
+        compName(game) +
+        (game.gold_left == null ? "" : " · " + game.gold_left + "g"),
     ),
   ].join("\n");
   try {
@@ -521,13 +603,13 @@ async function copyReceipt(i, button) {
 function manage() {
   modal(
     "Manage squad",
-    `${roster.length ? '<button class="dark" onclick="syncAll()">Sync squad</button>' : ""}<p>Set 19 · NA via OP.GG or configured Riot accounts. Keep this panel open during sync.</p>
+    `${roster.length ? '<button class="dark" onclick="syncAll()">Sync squad</button>' : ""}<p>Set 19 · NA via MetaTFT, LoLCHESS and OP.GG or configured Riot accounts.</p>
 <form><input required placeholder="Name#TAG" aria-label="Riot ID" maxlength="42" pattern="[^#]+#[^#]+"><select aria-label="Region">${options(
       ["americas", "europe", "asia", "sea"].map((s) => [s, s]),
       "americas",
     )}</select><button class="dark" >Add & sync</button></form>
 <details><summary>Import Riot match files</summary>Enter the Riot ID above and the player’s PUUID below. Choose one or more TFT Match-v1 JSON files.<input id="uuid" placeholder="PUUID"><input type="file" multiple accept=".json" id="files"></details>
-<p id="msg" role="status"></p>${roster.map((p, i) => `<article><strong>${esc(p.id)}</strong>${p.games.length} games <button onclick="sync(${i})">Sync</button><button aria-label="Remove player" onclick="removePlayer(${i})">${icon("trash-2")}</button></article>`).join("")}
+<p id="msg" role="status"></p>${roster.map((p, i) => `<article><strong>${esc(p.id)}</strong><span data-count="${esc(p.id)}">${p.games.length} games</span> <button onclick="sync(${i})">Sync</button><button aria-label="Remove player" onclick="removePlayer(${i})">${icon("trash-2")}</button></article>`).join("")}
 <p>Saved in this browser. Standard ranked and normal matches only.</p>
 <button class="dark" onclick="toggleDemo()">${sample ? "Show my squad" : "Show demo squad"}</button> <button onclick="share()">Copy squad link</button>`,
   );
@@ -555,7 +637,8 @@ function manage() {
             queue: info.queue_id,
           });
       }
-      save(...fields(), games, true);
+      save(...fields(), games);
+      persist();
     } catch {
       $("#msg").textContent =
         "Check your Riot ID, PUUID and standard TFT match files.";
@@ -563,22 +646,23 @@ function manage() {
   };
 }
 const fields = () => [$("form input").value.trim(), $("form select").value];
-function persist(refresh = true) {
+function persist() {
   localStorage.ledger = JSON.stringify(roster);
   a = 0;
   b = 1;
   sample = false;
   draw();
-  if (refresh) manage();
+  manage();
 }
-function save(id, region, games, merge, refresh = true, source = "Import") {
-  if (!/^[^#]+#[^#]+$/.test(id) || !games.length)
+function save(id, region, games, source = "Import") {
+  if (!/^[^#]+#[^#]+$/.test(id) || (source === "Import" && !games.length))
     throw Error("Check Riot ID or recent standard games.");
   const old = roster.find((p) => p.id.toLowerCase() === id.toLowerCase());
   const clean = games.map(
     ({
       mid,
       time,
+      endedAt,
       queue,
       placement,
       level,
@@ -593,7 +677,8 @@ function save(id, region, games, merge, refresh = true, source = "Import") {
         set !== 19 ||
         ![1100, 1090].includes(queue) ||
         typeof mid !== "string" ||
-        ![time, queue, placement, level, gold_left].every(Number.isFinite) ||
+        ![time, queue, placement, level].every(Number.isFinite) ||
+        (gold_left != null && !Number.isFinite(gold_left)) ||
         !Number.isInteger(placement) ||
         placement < 1 ||
         placement > 8
@@ -602,6 +687,7 @@ function save(id, region, games, merge, refresh = true, source = "Import") {
       return {
         mid,
         time,
+        endedAt: Number.isFinite(endedAt) ? endedAt : undefined,
         queue,
         placement,
         level,
@@ -630,58 +716,114 @@ function save(id, region, games, merge, refresh = true, source = "Import") {
     region,
     source,
     synced: new Date().toISOString(),
-    games: [
-      ...new Map(
-        [...(merge && old ? old.games : []), ...clean].map((g) => [g.mid, g]),
-      ).values(),
-    ]
-      .sort((x, y) => y.time - x.time)
-      .slice(0, 20),
+    games: mergeGames(old?.region === region ? old.games : [], clean),
   };
-  if (old?.games[0]?.time > p.games[0]?.time && !merge)
-    throw Error("Saved games are more recent.");
   if (old) Object.assign(old, p);
   else roster.push(p);
-  if (refresh !== null) persist(refresh);
 }
-async function fetchGames(id, region) {
-  const data = await (
-    await fetch("/api/sync?" + new URLSearchParams({ id, region }), {
-      headers: { "X-Ledger": "sync" },
-    })
-  ).json();
-  if (data.error) throw Error(data.error);
-  return data;
-}
-async function syncAll() {
-  const msg = $("#msg");
-  const errors = [];
-  for (const control of dialog.querySelectorAll(
-    'button:not([aria-label="Close"]),input,select',
-  ))
-    control.disabled = true;
-  for (const [i, p] of roster.entries()) {
-    msg.textContent = "Syncing " + (i + 1) + "/" + roster.length + " · " + p.id;
-    try {
-      const { games, source } = await fetchGames(p.id, p.region);
-      if (!msg.isConnected || !dialog.open) return;
-      save(p.id, p.region, games, false, false, source);
-    } catch (error) {
-      errors.push(p.id + " — " + error.message);
-    }
-    if (!msg.isConnected || !dialog.open) return;
+const pending = new Map();
+function fetchGames(id, region) {
+  const key = region + "/" + id.toLowerCase();
+  if (!pending.has(key)) {
+    const q = new URLSearchParams({ id, region, t: Date.now() });
+    const req = fetch("/api/sync?" + q, { cache: "no-store" })
+      .then(async (r) => {
+        if (!r.ok) throw Error("Match service unavailable.");
+        const data = await r.json();
+        if (data.error) throw Error(data.error);
+        return data;
+      })
+      .finally(() => pending.delete(key));
+    pending.set(key, req);
   }
-  manage();
-  $("#msg").textContent = errors.join(" · ") || "Squad synced.";
+  return pending.get(key);
+}
+function redrawMatches() {
+  localStorage.ledger = JSON.stringify(roster);
+  if (sample) return;
+  const scroll = dialog.scrollTop;
+  const expanded = new Set(
+    [...document.querySelectorAll(".game[open]")].map((el) => el.dataset.board),
+  );
+  const search = $("#find")?.value;
+  const offset = receiptOffset;
+  draw();
+  if (offset && $("#receipts")) shiftReceipts(offset);
+  if (search && $("#find")) {
+    $("#find").value = search;
+    filterBuilds(search);
+  }
+  if (dialog.open && openProfile) {
+    const i = players.findIndex((p) => p.id === openProfile.id);
+    if (i !== -1) profile(i, openProfile.tab);
+    else dialog.close();
+    dialog.scrollTop = scroll;
+  }
+  for (const el of document.querySelectorAll(".game"))
+    if (expanded.has(el.dataset.board)) el.open = true;
+  for (const el of dialog.querySelectorAll("[data-count]")) {
+    const p = roster.find((p) => p.id === el.dataset.count);
+    if (p) el.textContent = p.games.length + " games";
+  }
+}
+async function updatePlayer(id, region) {
+  const initial = roster.find((p) => p.id.toLowerCase() === id.toLowerCase());
+  const previous = initial?.games;
+  const { source, games, partial } = await fetchGames(id, region);
+  // Do not undo removals, imports or region changes made while waiting.
+  const current = roster.find((p) => p.id.toLowerCase() === id.toLowerCase());
+  if (current !== initial || current?.games !== previous) return "";
+  const stale =
+    initial?.region === region &&
+    previous.length &&
+    (!games.length ||
+      (games[0].mid !== previous[0].mid && previous[0].time > games[0].time));
+  save(id, region, games, source);
+  return stale
+    ? id + " · kept newer saved games"
+    : partial
+      ? id + " · " + source + " only"
+      : "";
+}
+async function syncAll(automatic = false) {
+  if (syncing) return;
+  const targets = roster.filter((p) => !automatic || p.source !== "Import");
+  if (!targets.length) return;
+  const msg = automatic ? null : $("#msg");
+  if (msg) msg.textContent = "Refreshing…";
+  syncing = true;
+  renderSync();
+  icons();
+  try {
+    const results = await Promise.allSettled(
+      targets.map((p) => updatePlayer(p.id, p.region)),
+    );
+    const notes = results
+      .map((r, i) =>
+        r.status === "fulfilled"
+          ? r.value
+          : targets[i].id + " · refresh failed",
+      )
+      .filter(Boolean);
+    syncStatus = notes.join(" / ") || "Checked " + timeLabel(Date.now());
+    if (msg) msg.textContent = syncStatus;
+  } finally {
+    syncing = false;
+    redrawMatches();
+  }
 }
 async function sync(i) {
   const [id, region] = i < 0 ? fields() : [roster[i].id, roster[i].region];
   const msg = $("#msg");
   msg.textContent = "Syncing " + id + "…";
   try {
-    const { games, source } = await fetchGames(id, region);
-    if (msg.isConnected && dialog.open)
-      save(id, region, games, false, true, source);
+    const note = await updatePlayer(id, region);
+    syncStatus = note;
+    redrawMatches();
+    if (msg.isConnected && dialog.open) {
+      manage();
+      $("#msg").textContent = note || "Synced " + id + ".";
+    }
   } catch (e) {
     msg.textContent = e.message;
   }
@@ -771,34 +913,8 @@ if (location.hash)
     }
     history.replaceState(null, "", "/");
   } catch {}
-// Use bundled records immediately. Refresh public squad data without overwriting
-// imported matches or moving rows underneath a player who's inspecting a profile.
-async function refreshSaved() {
-  if (Date.now() - Number(localStorage.checkedAt || 0) < 600000) return;
-  const targets = roster.filter(
-    (p) =>
-      squad.includes(p.id) && p.region === "americas" && p.source !== "Import",
-  );
-  if (!targets.length) return;
-  let changed = false;
-  for (const player of targets) {
-    if (dialog.open || sample) return;
-    try {
-      const { source, games } = await fetchGames(player.id, player.region);
-      if (dialog.open || sample || !roster.includes(player)) return;
-      if (
-        games[0].time > (player.games[0]?.time ?? 0) ||
-        (source === "Riot" && player.source !== "Riot")
-      ) {
-        save(player.id, player.region, games, false, null, source);
-        localStorage.ledger = JSON.stringify(roster);
-        changed = true;
-      }
-    } catch {
-      /* keep the last verified results; manual sync shows errors */
-    }
-  }
-  localStorage.checkedAt = Date.now();
-  if (changed && !dialog.open && !sample) draw();
-}
-refreshSaved();
+// Show saved results immediately and check for new games on every visit.
+syncAll(true);
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted && !sample) syncAll(true);
+});

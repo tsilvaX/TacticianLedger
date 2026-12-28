@@ -1,4 +1,4 @@
-import { publicGames } from "../public-games.js";
+import { publicHistory } from "../public-games.js";
 import { squad } from "../stats.js";
 const key = process.env.RIOT_API_KEY || process.env.API_KEY;
 
@@ -14,6 +14,7 @@ async function riot(region, path, ttl = 300000) {
   const value = (async () => {
     await new Promise((resolve) => setTimeout(resolve, delay));
     const r = await fetch(url, {
+      cache: "no-store",
       headers: { "X-Riot-Token": key },
       redirect: "error",
       signal: AbortSignal.timeout(12000),
@@ -48,6 +49,7 @@ async function riotGames(id, region) {
   const ids = await riot(
     region,
     root + "by-puuid/" + encodeURIComponent(puuid) + "/ids?count=20",
+    0,
   );
   const games = [];
   for (const mid of ids) {
@@ -114,7 +116,7 @@ export async function sync(q) {
       error: "Public sync supports NA. Import Riot JSON for other servers.",
     };
   try {
-    return { source: "OP.GG", games: await publicGames(known ?? id) };
+    return await publicHistory(known ?? id);
   } catch (e) {
     return {
       error:
@@ -127,10 +129,8 @@ export async function sync(q) {
 export default async function handler(req, res) {
   const q = new URL(req.url, "https://localhost").searchParams;
   if (req.method !== "GET") return res.status(405).end();
+  res.setHeader("Cache-Control", "private, no-store, max-age=0");
+  res.setHeader("Vercel-CDN-Cache-Control", "no-store");
   const data = await sync(q);
-  res.setHeader(
-    "Cache-Control",
-    "public, max-age=30, s-maxage=600, stale-while-revalidate=1800",
-  );
   res.status(200).json(data);
 }

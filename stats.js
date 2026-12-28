@@ -6,6 +6,34 @@ export const squad = [
   "kotooriiii#4236",
 ];
 
+// A provider can lag behind or return a shorter page. Keep newer matches and
+// fill gaps in a public summary with the richer fields from the same lobby.
+export function mergeGames(...histories) {
+  const byId = new Map();
+  for (const games of histories) {
+    for (const game of games) {
+      const old = byId.get(game.mid);
+      if (!old) {
+        byId.set(game.mid, game);
+        continue;
+      }
+      const merged = { ...old, ...game };
+      for (const key of [
+        "gold_left",
+        "total_damage_to_players",
+        "players_eliminated",
+        "endedAt",
+      ]) {
+        if (merged[key] == null && old[key] != null) merged[key] = old[key];
+      }
+      if (!game.traits?.length && old.traits?.length)
+        merged.traits = old.traits;
+      byId.set(game.mid, merged);
+    }
+  }
+  return [...byId.values()].sort((a, b) => b.time - a.time).slice(0, 20);
+}
+
 // Preserve existing imports, additions and removals after the one-time roster update.
 export function seedRoster(saved, migrated) {
   if (migrated) return saved;
@@ -95,7 +123,10 @@ export const awards = [
     "Died Rich",
     "Bot four with 30+ gold in 10%+ of games",
     "wallet",
-    (g) => g.placement > 4 && g.gold_left >= 30,
+    (g) =>
+      g.placement > 4 && g.gold_left == null
+        ? null
+        : g.placement > 4 && g.gold_left >= 30,
     0.1,
   ],
   [
@@ -129,7 +160,10 @@ export const awards = [
     "Win Con",
     "Win with zero gold in 10%+ of games",
     "banknote",
-    (g) => g.placement === 1 && g.gold_left === 0,
+    (g) =>
+      g.placement === 1 && g.gold_left == null
+        ? null
+        : g.placement === 1 && g.gold_left === 0,
     0.1,
   ],
 ];
@@ -200,7 +234,7 @@ export function demo() {
     }),
   }));
 }
-export function sharedGames(players) {
+export function matchHistory(players, sharedOnly = false) {
   const groups = new Map();
   for (const player of players)
     for (const game of player.games) {
@@ -214,7 +248,7 @@ export function sharedGames(players) {
       groups.get(game.mid).entries.push({ player, game });
     }
   return [...groups.values()]
-    .filter((m) => m.entries.length >= 2)
+    .filter((m) => !sharedOnly || m.entries.length >= 2)
     .sort((x, y) => (y.time ?? 0) - (x.time ?? 0))
     .map((m) => ({
       ...m,
@@ -222,6 +256,10 @@ export function sharedGames(players) {
     }));
 }
 export function receipt({ entries }) {
+  if (entries.length === 1) {
+    const { player, game } = entries[0];
+    return player.id.split("#")[0] + " placed #" + game.placement + ".";
+  }
   const names = entries.map(({ player }) => player.id.split("#")[0]);
   const last = names.at(-1);
   const rich = entries.find(

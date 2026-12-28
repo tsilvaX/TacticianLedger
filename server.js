@@ -5,6 +5,7 @@ import { sync } from "./api/sync.js";
 createServer(async (req, res) => {
   const { pathname, searchParams: q } = new URL(req.url, "http://localhost");
   const json = (o) => {
+    res.setHeader("Cache-Control", "private, no-store, max-age=0");
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify(o));
   };
