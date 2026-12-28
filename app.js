@@ -1,4 +1,13 @@
-import { demo, stats, awards, leaders, versus } from "./stats.js";
+import {
+  demo,
+  stats,
+  awards,
+  leaders,
+  versus,
+  seedRoster,
+  sharedGames,
+  receipt,
+} from "./stats.js";
 const $ = (s) => document.querySelector(s),
   dialog = $("dialog"),
   icons = () => lucide.createIcons(),
@@ -17,8 +26,17 @@ const colors = [
   "#ffa878",
   "#9acbff",
 ];
-let roster = JSON.parse(localStorage.ledger || "[]"),
-  sample = !roster.length,
+if (localStorage.rosterVersion !== "1" && localStorage.ledger)
+  localStorage.preSquadLedger = localStorage.ledger;
+const roster = seedRoster(
+  JSON.parse(localStorage.ledger || "[]"),
+  localStorage.rosterVersion === "1",
+);
+localStorage.ledger = JSON.stringify(roster);
+localStorage.rosterVersion = "1";
+const pins = JSON.parse(localStorage.titles || "{}");
+let sample = !roster.some((p) => p.games.length),
+  receiptOffset = 0,
   page = 0,
   count = 20,
   queue = 0,
@@ -36,7 +54,7 @@ function avatar(p) {
 }
 const chip = (r) => '<span class="place r' + r + '">' + r + "</span>";
 const tag = (p) => {
-  const [title, , symbol] = awards[p.tag] || ["Vibes Only", "", "smile"];
+  const [title, , symbol] = awards[p.tag] || ["Unranked", "", "smile"];
   return (
     '<small style="background:' +
     colors[(p.tag ?? 5) % 6] +
@@ -47,7 +65,7 @@ const tag = (p) => {
   );
 };
 const fmt = (p, i) =>
-  [0, 3, 6, 8, 9].includes(i)
+  i >= 10 || [0, 3, 6, 8, 9].includes(i)
     ? Math.round(p.values[i] * 100) + "%"
     : Number(p.values[i].toFixed(2));
 const tabs = ["Leaderboard", "Head to head", "Awards"];
@@ -65,6 +83,8 @@ const options = (arr, current) =>
     )
     .join("");
 function draw() {
+  const selected = [players?.[a]?.id, players?.[b]?.id];
+  receiptOffset = 0;
   players = (sample ? demo() : roster)
     .map((p, index) =>
       stats({
@@ -78,6 +98,15 @@ function draw() {
     .filter((p) => p.n)
     .sort((x, y) => x.avg - y.avg);
   winners = leaders(players);
+  for (const p of players) {
+    const pin = pins[p.id];
+    if (Number.isInteger(pin) && winners[pin]?.includes(p)) p.tag = pin;
+  }
+  const pairIndexes = selected.map((id) =>
+    players.findIndex((p) => p.id === id),
+  );
+  [a, b] = pairIndexes.every((i) => i >= 0) ? pairIndexes : [0, 1];
+  if (page === 1 && a === b) b = 1;
   $("nav").innerHTML = tabs
     .map(
       (t, i) =>
@@ -92,7 +121,7 @@ function draw() {
     )
     .join("");
   $("main").innerHTML =
-    `<section><div><label><b></b>${sample ? "Demo squad" : "My squad"} &nbsp; / &nbsp; ${players.length} players</label><h1>${["Squad standings", "Settle the beef", "Hall of fame"][page]}<em>.</em></h1><p>${["Friendship is temporary. Match history is forever.", "Same lobby. Two egos. One winner.", "Questionable decisions, officially recognized."][page]}</p></div><img src="/king.svg" alt=""></section>
+    `<section><div><label><b></b>${sample ? "Demo stats" : "My squad"} &nbsp; / &nbsp; ${players.length} ${players.length === 1 ? "player" : "players"}</label><h1>${["Squad standings", "Rivalries", "Hall of fame"][page]}<em>.</em></h1></div><img src="/king.svg" alt=""></section>
 <article><h2>${icon(["trophy", "swords", "award"][page])}${tabs[page]}</h2><select aria-label="Queue" id="queue">${options(
       [
         [0, "All queues"],
@@ -116,12 +145,16 @@ function draw() {
     draw();
   };
   $("#body").innerHTML = !players.length
-    ? "No games in this queue. Try another filter."
+    ? "No matches here yet. Check the queue or open Manage squad to add games."
     : page === 0
       ? table()
       : page === 1
         ? compare()
         : awardsView();
+  if (players.length && page !== 2) {
+    $("#body").insertAdjacentHTML("beforeend", '<div id="receipts"></div>');
+    showReceipts();
+  }
   icons();
 }
 function table() {
@@ -137,7 +170,9 @@ function table() {
     "<button onclick=\"order('" +
     k +
     "')\">" +
+    "<span>" +
     t +
+    "</span>" +
     icon(
       sort == k
         ? direction === 1
@@ -146,7 +181,7 @@ function table() {
         : "chevrons-up-down",
     ) +
     "</button>";
-  return `<div class="panel"><div class="row heading"><span>#</span><span>Tactician</span><span>Title</span>${head("Avg. place", "avg")}${head("Top 4", 9)}${head("Win %", 0)}<span>Last 5</span><span></span></div>${rows
+  return `<div class="panel"><div class="row heading"><span>#</span><span>Tactician</span><span>Title</span>${head("Avg.<span class=long> place</span>", "avg")}${head("Top 4", 9)}${head("Win %", 0)}<span>Last 5</span><span></span></div>${rows
     .map(
       (p, i) =>
         `<button class="row player" onclick="profile(${players.indexOf(p)})"><span class="rank">${i + 1}</span><div class="who">${avatar(p)}<div>${name(p)}<sub>#${esc(p.id.split("#")[1])} · ${p.n} games</sub></div></div><div>${tag(p)}</div><strong>${p.avg.toFixed(2)}</strong><span>${fmt(p, 9)}</span><span>${fmt(p, 0)}</span><div class="places">${p.games
@@ -154,9 +189,7 @@ function table() {
           .map((g) => chip(g.placement))
           .join("")}</div>${icon("chevron-right")}</button>`,
     )
-    .join(
-      "",
-    )}</div><p class="note">Last 5 shown newest first. Titles use the selected games. Select a player for the receipts.</p>`;
+    .join("")}</div>`;
 }
 function awardsView() {
   return (
@@ -164,7 +197,7 @@ function awardsView() {
     awards
       .map(
         ([t, d, s], i) =>
-          `<div class="card" style="background:${colors[i % 6]}">${icon(s)}<h2>${t}</h2>${d}<hr>${winners[i].map((p) => '<button onclick="profile(' + players.indexOf(p) + ')">' + avatar(p) + name(p) + " · " + fmt(p, i) + "</button>").join("") || "Unclaimed"}</div>`,
+          `<div class="card" style="--accent:${colors[i % 6]}">${icon(s)}<h2>${t}</h2>${d}<hr>${winners[i].map((p) => '<button onclick="profile(' + players.indexOf(p) + ')">' + avatar(p) + name(p) + " · " + fmt(p, i) + "</button>").join("") || "Unclaimed"}</div>`,
       )
       .join("") +
     "</div>"
@@ -192,7 +225,7 @@ function compare() {
       k,
     ) +
     "</select>";
-  return `<div class="panel duel"><article>${side(a, b)}<strong>VS</strong>${side(b, a)}</article><h2>${score[0] + score[1] ? score.join(" — ") : "No shared games"}</h2>Higher finishes in shared lobbies<hr>All selected games${metrics(x, y)}</div>`;
+  return `<div class="panel duel"><article>${side(a, b)}<button class="switch" aria-label="Swap players" onclick="swap()">${icon("arrow-left-right")}</button>${side(b, a)}</article><h2>${score[0] + score[1] ? score.join(" — ") : "No shared games"}</h2><div class="caption">Times placed higher in shared games</div><hr><div class="caption">All selected games</div>${metrics(x, y)}</div>`;
 }
 function metrics(x, y) {
   return [
@@ -209,6 +242,11 @@ function metrics(x, y) {
       "Level",
       "Fifth rate",
       "Top four",
+      "Bot 4 with 30+ gold",
+      "Top 4, zero KOs",
+      "Bot 4 with a 3★",
+      "Bot 4, 60+ damage",
+      "Win with 0 gold",
     ].map((t, i) => [t, (p) => fmt(p, i)]),
   ]
     .map(
@@ -231,16 +269,15 @@ function modal(title, html) {
     "</button></article>" +
     html;
   dialog.showModal();
+  dialog.scrollTop = 0;
   icons();
 }
 function profile(i) {
   const p = players[i];
   modal(
     esc(p.id),
-    winners.map((w, j) => (w.includes(p) ? tag({ tag: j }) : "")).join("") +
-      "<p>Per-game averages and rates · " +
-      p.n +
-      " matches</p>" +
+    profileActions(p, i) +
+      "<h3>Per-game stats</h3>" +
       metrics(p) +
       "<h3>Match history</h3>" +
       p.games
@@ -270,10 +307,98 @@ function profile(i) {
         .join(""),
   );
 }
+function profileActions(p, i) {
+  const earned = awards.flatMap(([title, description], j) =>
+    winners[j].includes(p) ? [[j, title, description]] : [],
+  );
+  return `<div class="caption">${sample ? "Demo stats · " : ""}${p.n} games</div>
+  <div class="actions">${players.length > 1 ? `<button class="dark" onclick="challenge(${i})">${icon("swords")}Compare</button>` : ""}
+  ${
+    earned.length
+      ? `<select aria-label="Pin earned title" onchange="pin(${i},this.value)">${options(
+          earned.map(([j, t]) => [j, "Pin · " + t]),
+          p.tag,
+        )}</select>`
+      : ""
+  }</div>
+  ${earned.map(([j, , description]) => `<div class="earned">${tag({ tag: j })}<span>${description} · ${fmt(p, j)}</span></div>`).join("")}`;
+}
+function pin(i, j) {
+  const id = players[i].id;
+  pins[id] = Number(j);
+  localStorage.titles = JSON.stringify(pins);
+  draw();
+  profile(players.findIndex((p) => p.id === id));
+}
+function challenge(i) {
+  dialog.close();
+  b = i === a ? b : a;
+  a = i;
+  page = 1;
+  draw();
+  window.scrollTo(0, 0);
+}
+function matches() {
+  return sharedGames(
+    page === 1 ? [players[a], players[b]].filter(Boolean) : players,
+  );
+}
+function showReceipts() {
+  const list = matches(),
+    box = $("#receipts");
+  if (!list.length) return;
+  const end = Math.min(receiptOffset + 3, list.length);
+  box.innerHTML = `<article><h2>${icon("scroll-text")}Match receipts</h2><span>${receiptOffset + 1}–${end} / ${list.length}</span>
+  <button aria-label="Newer games" onclick="shiftReceipts(-3)" ${receiptOffset === 0 ? "disabled" : ""}>${icon("chevron-left")}</button>
+  <button aria-label="Older games" onclick="shiftReceipts(3)" ${end === list.length ? "disabled" : ""}>${icon("chevron-right")}</button></article>
+  <div class="grid">${list
+    .slice(receiptOffset, end)
+    .map(
+      (m, i) =>
+        `<div class="card slip"><div class="caption">${sample ? "Demo · " + esc(m.mid) : new Date(m.time).toLocaleDateString()} · ${m.queue === 1100 ? "Ranked" : "Normal"}
+    <button onclick="copyReceipt(${i + receiptOffset},this)" aria-label="Copy match receipt">${icon("copy")}</button></div>
+    <h3>${esc(receipt(m))}</h3>
+    ${m.entries.map(({ player, game }) => `<button class="finisher" onclick="profile(${players.indexOf(player)})">${chip(game.placement)}${name(player)}<span>${game.total_damage_to_players} dmg</span></button>`).join("")}</div>`,
+    )
+    .join("")}</div>`;
+}
+function shiftReceipts(delta) {
+  receiptOffset += delta;
+  showReceipts();
+  icons();
+}
+async function copyReceipt(i, button) {
+  const m = matches()[i];
+  const text = [
+    (sample ? "[Demo] " : "") + receipt(m),
+    ...m.entries.map(
+      ({ player, game }) =>
+        "#" +
+        game.placement +
+        " " +
+        player.id +
+        " · " +
+        game.total_damage_to_players +
+        " dmg · " +
+        game.gold_left +
+        "g",
+    ),
+  ].join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    button.textContent = "Copied";
+    setTimeout(() => {
+      button.innerHTML = icon("copy");
+      icons();
+    }, 1600);
+  } catch {
+    prompt("Copy match receipt", text);
+  }
+}
 function manage() {
   modal(
     "Manage squad",
-    `<p>${ready ? "Riot API configured. First sync can take 30 seconds." : "Live sync needs RIOT_API_KEY in the server’s .env file. You can import Riot match JSON now."}</p>
+    `${ready && roster.length ? '<button class="dark" onclick="syncAll()">Sync squad</button>' : ""}<p>${ready ? "Allow about 30 seconds per player for the first sync. Keep this panel open." : "Live sync needs RIOT_API_KEY in the server’s .env file. You can import Riot match JSON now."}</p>
 <form><input required placeholder="Name#TAG" aria-label="Riot ID" maxlength="42" pattern="[^#]+#[^#]+"><select aria-label="Region">${options(
       ["americas", "europe", "asia", "sea"].map((s) => [s, s]),
       "americas",
@@ -310,15 +435,15 @@ function manage() {
   };
 }
 const fields = () => [$("form input").value.trim(), $("form select").value];
-function persist() {
+function persist(refresh = true) {
   localStorage.ledger = JSON.stringify(roster);
   a = 0;
   b = 1;
-  sample = !roster.length;
+  sample = !roster.some((p) => p.games.length);
   draw();
-  manage();
+  if (refresh) manage();
 }
-function save(id, region, games, merge) {
+function save(id, region, games, merge, refresh = true) {
   if (!/^[^#]+#[^#]+$/.test(id) || !games.length)
     throw Error("Check Riot ID or recent standard games.");
   const old = roster.find((p) => p.id.toLowerCase() === id.toLowerCase());
@@ -379,20 +504,45 @@ function save(id, region, games, merge) {
   };
   if (old) Object.assign(old, p);
   else roster.push(p);
-  persist();
+  persist(refresh);
+}
+async function fetchGames(id, region) {
+  const data = await (
+    await fetch("/sync?" + new URLSearchParams({ id, region }), {
+      headers: { "X-Ledger": "sync" },
+    })
+  ).json();
+  if (data.error) throw Error(data.error);
+  return data.games;
+}
+async function syncAll() {
+  const msg = $("#msg");
+  const errors = [];
+  for (const control of dialog.querySelectorAll(
+    'button:not([aria-label="Close"]),input,select',
+  ))
+    control.disabled = true;
+  for (const [i, p] of roster.entries()) {
+    msg.textContent = "Syncing " + (i + 1) + "/" + roster.length + " · " + p.id;
+    try {
+      const games = await fetchGames(p.id, p.region);
+      if (!msg.isConnected || !dialog.open) return;
+      save(p.id, p.region, games, false, false);
+    } catch (error) {
+      errors.push(p.id + " — " + error.message);
+    }
+    if (!msg.isConnected || !dialog.open) return;
+  }
+  manage();
+  $("#msg").textContent = errors.join(" · ") || "Squad synced.";
 }
 async function sync(i) {
   const [id, region] = i < 0 ? fields() : [roster[i].id, roster[i].region];
   const msg = $("#msg");
   msg.textContent = "Syncing " + id + "…";
   try {
-    const data = await (
-      await fetch("/sync?" + new URLSearchParams({ id, region }), {
-        headers: { "X-Ledger": "sync" },
-      })
-    ).json();
-    if (data.error) throw Error(data.error);
-    if (msg.isConnected && dialog.open) save(id, region, data.games, false);
+    const games = await fetchGames(id, region);
+    if (msg.isConnected && dialog.open) save(id, region, games, false);
   } catch (e) {
     msg.textContent = e.message;
   }
@@ -431,8 +581,17 @@ Object.assign(window, {
     draw();
   },
   profile,
+  pin,
+  challenge,
+  copyReceipt,
+  shiftReceipts,
+  swap: () => {
+    [a, b] = [b, a];
+    draw();
+  },
   manage,
   sync,
+  syncAll,
   share,
   removePlayer: (i) => {
     if (confirm("Remove " + roster[i].id + "?")) {
@@ -465,7 +624,7 @@ if (location.hash)
       )
     ) {
       for (const [id, region] of list)
-        if (!roster.some((p) => p.id === id))
+        if (!roster.some((p) => p.id.toLowerCase() === id.toLowerCase()))
           roster.push({ id, region, games: [] });
       persist();
     }
