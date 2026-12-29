@@ -1,5 +1,6 @@
 import { readRoster, storeRoster } from "./storage.js";
-import { mascot, resident } from "./residents.js";
+import { startDance } from "./dance.js";
+import { mascot, resident, characterArt, buildSheet } from "./residents.js";
 import { bedroom } from "./room.js";
 import { catalog } from "./catalog.js";
 import { assignTitles, championId } from "./titles.js";
@@ -10,6 +11,8 @@ import {
   squad,
   versus,
   seedRoster,
+  currentId,
+  migratePins,
   matchHistory,
   mergeGames,
   sampleGames,
@@ -58,7 +61,8 @@ for (const p of roster) {
 }
 storeRoster(roster);
 localStorage.rosterVersion = "1";
-const pins = JSON.parse(localStorage.titles || "{}");
+const pins = migratePins(JSON.parse(localStorage.titles || "{}"));
+localStorage.titles = JSON.stringify(pins);
 let syncing = false,
   syncStatus = "",
   openProfile = null,
@@ -77,15 +81,37 @@ let syncing = false,
   a = 0,
   b = 1;
 
+document.body.insertAdjacentHTML("afterbegin", characterArt());
+const dance = startDance(buildSheet);
+dialog.addEventListener("close", () => {
+  dialog.innerHTML = "";
+  dance.mount();
+});
 const name = (p) => esc(p.id.split("#")[0]);
 function avatar(p) {
-  return `<span class="face" style="--coat:${resident(p.id).color}">${mascot(p.id)}</span>`;
+  return `<span class="face" style="--coat:${resident(p.id).color}">${mascot(p.id, true)}</span>`;
 }
 const podiumNames = [
   ["crown", "LP Royalty", "Current ranked tier & LP"],
   ["shield-check", "Top 4 Tenants", "Top 4 rate · Last 20"],
-  ["shuffle", "Comp Chameleons", "Distinct builds · Last 20"],
+  ["shuffle", "Most Flexible", "Distinct builds · Last 20"],
 ];
+function playControl() {
+  return `<button class="play-control" data-dance onclick="danceToggle()">${icon("pause")}${icon("play")}</button>`;
+}
+function squadDance() {
+  const ids = (sample ? demo() : roster).map((p) => p.id);
+  modal(
+    icon("disc-3") + "Squad dance",
+    `<div class="dance-hall">
+    <div class="reflector" aria-hidden="true"></div>
+    <div class="lights" aria-hidden="true"></div>
+    <div class="equalizer" aria-hidden="true">${Array.from({ length: 40 }, (_, i) => `<span style="height:${20 + Math.round(65 * Math.sin(i * 1.2) ** 2)}%;--lag:-${((i * 17) % 31) / 10}s"></span>`).join("")}</div>
+    <div class="dance-floor" aria-hidden="true"></div>
+    <div class="crew">${ids.map((id) => `<div class="performer" style="--accent:${resident(id).color}">${mascot(id)}<strong>${name({ id })}</strong></div>`).join("")}</div>
+  </div><div class="dance-controls">${playControl()}</div>`,
+  );
+}
 function podiums() {
   return `<div class="podiums">${standings(sample ? demo() : roster)
     .map((group, i) => {
@@ -205,7 +231,7 @@ function draw() {
     )
     .join("");
   $("main").innerHTML =
-    `<section class="${page === 0 ? "home" : ""}"><div><label><b></b>${sample ? "Demo · " : ""}Set 19 &nbsp; / &nbsp; ${sample ? squad.length : roster.length} players</label><h1>${["Squad standings", "Rivalries", "Hall of fame"][page]}<em>.</em></h1></div><img src="/king.svg" alt=""></section>
+    `<section class="${page === 0 ? "home" : ""}"><div><label><b></b>${sample ? "Demo · " : ""}Set 19 &nbsp; / &nbsp; ${sample ? squad.length : roster.length} players</label>${page === 0 && (sample || roster.length) ? `<div class="dance-launch"><button onclick="squadDance()">${icon("disc-3")}Squad dance</button>${playControl()}</div>` : ""}<h1>${["Squad standings", "Rivalries", "Hall of fame"][page]}<em>.</em></h1></div><img src="/king.svg" alt=""></section>
 ${page === 0 ? podiums() : ""}
 <article><h2>${icon(["trophy", "swords", "award"][page])}${tabs[page]}</h2><select aria-label="Queue" id="queue">${options(
       [
@@ -264,6 +290,7 @@ ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
     showReceipts();
   }
   icons();
+  dance.mount();
 }
 function table() {
   const rows = players
@@ -461,6 +488,7 @@ function modal(title, html) {
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
   icons();
+  dance.mount();
 }
 function openRoom(index) {
   const p = (sample ? demo() : roster)[index];
@@ -480,7 +508,8 @@ function openRoom(index) {
 }
 function roomView(p, i) {
   const crew = sample ? demo() : roster;
-  const { name: nick, color, index } = resident(p.id);
+  const { color, index } = resident(p.id);
+  const nick = name(p);
   const titles = featured(p);
   const pinned = titles[0];
   const favorite = p.builds[0];
@@ -500,7 +529,7 @@ function roomView(p, i) {
         })
         .join("")}</div>
       <button class="monitor" ${favorite ? `onclick="profile(${i},1)"` : "disabled"}><span>${favorite ? "MAIN COMP · " + favorite.count + "×" : "OFFLINE"}</span>${favorite ? esc(favorite.key.name) : "—"}</button>
-      <button class="resident" aria-label="Play with ${nick}" onclick="celebrate(this)">${mascot(p.id)}</button>
+      <button class="resident" data-dance onclick="danceToggle()">${mascot(p.id)}</button>
       <button class="lamp" aria-label="Toggle desk lamp" aria-pressed="true" onclick="this.setAttribute('aria-pressed',!this.closest('.bedroom').classList.toggle('dim'))"></button>
     </div>
     <div class="room-nav">
@@ -515,11 +544,6 @@ function roomView(p, i) {
         : "<p>No Set 19 games yet.</p>"
     }
     </div>`;
-}
-function celebrate(button) {
-  if (button.classList.contains("hopping")) return;
-  button.classList.add("hopping");
-  setTimeout(() => button.classList.remove("hopping"), 900);
 }
 function profile(i, tab = 4, expand = false) {
   const p = players[i];
@@ -1025,7 +1049,8 @@ Object.assign(window, {
   profile,
   openRoom,
   goStage,
-  celebrate,
+  squadDance,
+  danceToggle: dance.toggle,
   viewAwards,
   filterBuilds,
   pin,
@@ -1070,9 +1095,11 @@ if (location.hash)
         "Add these players for syncing? " + list.map((x) => x[0]).join(", "),
       )
     ) {
-      for (const [id, region] of list)
+      for (const [oldId, region] of list) {
+        const id = currentId(oldId);
         if (!roster.some((p) => p.id.toLowerCase() === id.toLowerCase()))
           roster.push({ id, region, games: [] });
+      }
       persist();
     }
     history.replaceState(null, "", "/");

@@ -16,9 +16,11 @@ Regenerate the bundled public data with `npm run data:matches`. Review the diff 
 
 ## Podiums and rooms
 
-LP Royalty uses the current ranked ladder score from MetaTFT. Top 4 Tenants ranks by top-four rate and shows the number of top fours over games played. Comp Chameleons counts distinct recognized builds. Both recent podiums use up to 20 ranked and normal games combined, independently of the table filters. Equal scores favor more games in that window, then a better average placement and finally Riot ID.
+LP Royalty uses the current ranked ladder score from MetaTFT. Top 4 Tenants ranks by top-four rate and shows the number of top fours over games played. Most Flexible counts distinct recognized builds. Both recent podiums use up to 20 ranked and normal games combined, independently of the table filters. Equal scores favor more games in that window, then a better average placement and finally Riot ID.
 
-Click a player to visit their room. The framed title, monitor and unit shelf use the current table filters. Pin any earned title to put it on the wall. The leaderboard shows three titles, the profile features at most six, and the expandable archive keeps every other earned title available. Characters are bound to Riot IDs. Reduced motion preferences disable their animations.
+Click a player to visit their room. The framed title, monitor and unit shelf use the current table filters. Pin any earned title to put it on the wall. The leaderboard shows three titles, the profile features at most six, and the expandable archive keeps every other earned title available. The four original chibi rigs stay attached to their Riot IDs. The renamed account oink oink#6874 keeps its saved history and pinned title. The illustrated portraits are drawn in code. No photographs ship with the app.
+
+Squad dance opens the full roster together, including unranked players. The silent, 16-beat routine uses alternating steps and articulated limbs. Pause or resume from the home banner, stage or by tapping a room character. Reduced motion preferences start the dancers in a still pose.
 
 ## Titles
 

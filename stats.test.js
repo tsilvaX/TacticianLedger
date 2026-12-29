@@ -1,3 +1,5 @@
+import { pose } from "./dance.js";
+import { resident } from "./residents.js";
 import { assignTitles, board } from "./titles.js";
 import {
   publicMatches,
@@ -17,6 +19,7 @@ import {
   demo,
   squad,
   seedRoster,
+  migratePins,
   matchHistory,
   mergeGames,
   archivePages,
@@ -405,4 +408,52 @@ test("podiums use current ladder score and last 20 only, and skip unplayed accou
   assert.deepEqual(standings(roster), list);
   z.rating.score += 2000;
   assert.equal(standings(roster)[0][0].id, z.id);
+});
+test("a returning roster migrates the rename and pins without resetting the squad", () => {
+  const old = "kotoris kitten#6874",
+    id = "oink oink#6874";
+  const p = { id: old, games: [{ mid: "A", time: 100 }] };
+  assert.equal(seedRoster([p], true)[0].id, id);
+  assert.equal(seedRoster([p], false)[2].id, id);
+  assert.equal(resident(old).index, resident(id).index);
+  assert.deepEqual(migratePins({ [old]: "unit:pin" }), { [id]: "unit:pin" });
+  const combined = seedRoster(
+    [p, { id, games: [{ mid: "B", time: 200 }, ...p.games] }],
+    true,
+  );
+  assert.equal(combined.length, 1);
+  assert.deepEqual(
+    combined[0].games.map((g) => g.mid),
+    ["B", "A"],
+  );
+  assert.deepEqual(seedRoster([], true), []);
+  assert.equal(new Set(squad.map((id) => resident(id).index)).size, 4);
+  assert.deepEqual(Object.keys(snapshot.players), squad);
+});
+test("all four dance rigs loop smoothly with a planted foot on every step", () => {
+  for (const index of [0, 1, 2, 3]) {
+    assert.deepEqual(
+      pose(0, index)
+        .flat()
+        .map((x) => x.toFixed(3)),
+      pose(16, index)
+        .flat()
+        .map((x) => x.toFixed(3)),
+    );
+    const frames = Array.from({ length: 240 }, (_, i) => pose(i / 15, index));
+    for (const [n, frame] of frames.entries()) {
+      assert.equal(frame.length, 14);
+      assert(frame.flat().every(Number.isFinite));
+      const planted = frame[4][1] === 210 || frame[5][1] === 210;
+      assert.equal(planted, true);
+      const next = frames[(n + 1) % frames.length];
+      frame.forEach((value, i) => {
+        const [x, y] = value,
+          [a, b] = next[i];
+        assert.ok(Math.hypot(a - x, b - y) < 24, "continuous limb movement");
+      });
+    }
+    for (const layer of [4, 5, 6, 9, 12, 13])
+      assert.ok(new Set(frames.map((f) => f[layer].join())).size > 50);
+  }
 });

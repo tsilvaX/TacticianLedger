@@ -2,9 +2,23 @@ import { board, analyze } from "./titles.js";
 export const squad = [
   "Thorns#ESP",
   "HomelessSlayer94#142",
-  "kotoris kitten#6874",
+  "oink oink#6874",
   "kotooriiii#4236",
 ];
+
+const formerId = "kotoris kitten#6874";
+export function currentId(id) {
+  return id.toLowerCase() === formerId ? squad[2] : id;
+}
+
+export function migratePins(pins) {
+  for (const key of Object.keys(pins)) {
+    if (key.toLowerCase() !== formerId) continue;
+    pins[squad[2]] ??= pins[key];
+    delete pins[key];
+  }
+  return pins;
+}
 
 // A provider can lag behind or return a shorter page. Keep newer matches and
 // fill gaps in a public summary with the richer fields from the same lobby.
@@ -36,8 +50,22 @@ export function mergeGames(...histories) {
 
 // Preserve existing imports, additions and removals after the one-time roster update.
 export function seedRoster(saved, migrated) {
-  if (migrated) return saved;
-  const byId = new Map(saved.map((p) => [p.id.toLowerCase(), p]));
+  const byId = new Map();
+  for (const p of saved) {
+    const id = currentId(p.id);
+    const key = id.toLowerCase();
+    const previous = byId.get(key);
+    if (!previous) byId.set(key, { ...p, id });
+    else {
+      const preferred = p.id.toLowerCase() === formerId ? previous : p;
+      byId.set(key, {
+        ...preferred,
+        id,
+        games: mergeGames(previous.games, p.games),
+      });
+    }
+  }
+  if (migrated) return [...byId.values()];
   byId.delete("mini wo0t#esp1");
   const initial = squad.map((id) => {
     const player = byId.get(id.toLowerCase());

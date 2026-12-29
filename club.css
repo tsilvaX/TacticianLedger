@@ -252,66 +252,9 @@
   overflow: visible;
   display: block;
 }
-.mascot .idle,
-.mascot .blink,
-.mascot .ears,
-.mascot .paw,
-.mascot .nod {
-  transform-box: fill-box;
-  transform-origin: center bottom;
-}
-.mascot .idle {
-  animation: breathe 3s ease-in-out var(--delay) infinite;
-}
-.mascot .blink {
-  animation: blink 4.8s var(--delay) infinite;
-  transform-origin: center;
-}
-.mascot .ears {
-  animation: sway 3.6s ease-in-out var(--delay) infinite;
-}
-.mascot .nod {
-  animation: sway 5s ease-in-out var(--delay) infinite alternate;
-}
 .step:hover .ontop,
 .step:focus-visible .ontop {
   transform: scale(1.12) translateY(-3px);
-}
-.step:hover .paw,
-.resident:hover .paw,
-.player:hover .paw {
-  animation: wave 0.44s ease-in-out infinite alternate;
-  transform-origin: right center;
-}
-@keyframes breathe {
-  50% {
-    transform: translateY(-2px) scale(0.98, 1.03);
-  }
-}
-@keyframes blink {
-  0%,
-  43%,
-  47%,
-  100% {
-    transform: scaleY(1);
-  }
-  45% {
-    transform: scaleY(0.06);
-  }
-}
-@keyframes sway {
-  0%,
-  100% {
-    transform: rotate(-2deg);
-  }
-  50% {
-    transform: rotate(3deg);
-  }
-}
-@keyframes wave {
-  to {
-    transform: rotate(65deg) translateX(3px);
-  }
 }
 @media (max-width: 1080px) {
   .podiums {
@@ -484,9 +427,7 @@ dialog:has(.room-wrap) article {
   height: 41%;
   filter: drop-shadow(0 1.3cqw 0.2cqw #1a133679);
 }
-.bedroom .resident.hopping {
-  animation: hop 0.44s ease-in-out 2;
-}
+
 .bedroom .room-medal {
   left: 37.3%;
   top: 18%;
@@ -611,19 +552,6 @@ dialog:has(.room-wrap) article {
     opacity: 0.65;
   }
 }
-@keyframes hop {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  20% {
-    transform: scale(1.08, 0.88);
-    transform-origin: bottom;
-  }
-  60% {
-    transform: translateY(-14%) rotate(-7deg);
-  }
-}
 .room-nav,
 .room-tags {
   display: flex;
@@ -685,8 +613,7 @@ dialog:has(.room-wrap) article {
 }
 @media (prefers-reduced-motion: reduce) {
   .mascot *,
-  .bulb,
-  .bedroom .resident.hopping {
+  .bulb {
     animation: none !important;
   }
   .ontop,

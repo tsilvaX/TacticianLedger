@@ -73,7 +73,27 @@ try {
     "Legacy roster migrated, all pages cached, refresh gap filled, reload deduplicated",
   );
   assert.equal(await p.locator(".podium").count(), 3);
+  assert.equal(await p.locator(".podium2 h3").innerText(), "Most Flexible");
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await click(".dance-launch button");
+  const control = p.locator("dialog .play-control");
+  assert.equal(await control.getAttribute("aria-pressed"), "false");
+  assert.equal(await p.locator("dialog .dancer").count(), 1);
+  await control.click();
+  assert.equal(await control.getAttribute("aria-pressed"), "true");
+  await control.click();
+  assert.equal(await control.getAttribute("aria-pressed"), "false");
+  await p.getByLabel("Close", { exact: true }).click();
   await click(".who");
+  assert.equal(
+    await p.locator(".resident").getAttribute("aria-pressed"),
+    "false",
+  );
+  await click(".resident");
+  assert.equal(
+    await p.locator(".resident").getAttribute("aria-pressed"),
+    "true",
+  );
   await click(".lamp");
   assert.equal(await p.locator(".lamp").getAttribute("aria-pressed"), "false");
   await click(".room-medal");
