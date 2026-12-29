@@ -1,4 +1,4 @@
-import { pose, svgTransforms } from "./dance.js";
+import { pose, svgTransforms } from "./motion.js";
 import { squad, currentId } from "./stats.js";
 import { artwork, rigs, order, blink } from "./portraits.js";
 
@@ -25,12 +25,12 @@ function symbol(index, name, { source, rect, box }) {
     </g>`;
 }
 
-// Static badges and the first frame share two sheets with the dance renderer.
-// This SVG rig can also keep dancing on browsers without canvas bitmaps.
+// Static badges and the first frame share artwork with the animation renderer.
+// This SVG rig can also animate on browsers without canvas bitmaps.
 export function characterArt() {
   const images = Object.entries(artwork).map(
-    ([name, src]) =>
-      `<image id="sheet-${name}" href="${src}" width="${name === "leather" ? 96 : 1254}" height="${name === "leather" ? 48 : 1254}"/>`,
+    ([name, { src, width, height }]) =>
+      `<image id="sheet-${name}" href="${src}" width="${width}" height="${height}"/>`,
   );
   const bodies = rigs.map((rig, i) =>
     Object.entries(rig)
@@ -45,8 +45,8 @@ export function mascot(id, portraitOnly = false) {
   if (portraitOnly)
     return `<svg class="mascot avatar" aria-hidden="true" viewBox="-70 -130 140 140"><use href="#chibi-${index}-head"/></svg>`;
   const rest = svgTransforms(pose(0, index, true));
-  return `<svg class="mascot dancer" data-skin="${index}" aria-hidden="true" viewBox="0 0 208 232">
-  <ellipse cx="104" cy="223" rx="57" ry="7" fill="#171224" opacity=".35"/>
+  return `<svg class="mascot character" data-skin="${index}" aria-hidden="true" viewBox="0 0 168 232">
+  <ellipse cx="84" cy="223" rx="50" ry="7" fill="#171224" opacity=".35"/>
   ${order.map((name, n) => `<use href="#chibi-${index}-${name}" transform="${rest[n]}"/>`).join("")}</svg>`;
 }
 
@@ -62,19 +62,20 @@ async function load(src) {
 export async function buildSheet() {
   const images = Object.fromEntries(
     await Promise.all(
-      Object.entries(artwork).map(async ([key, src]) => [key, await load(src)]),
+      Object.entries(artwork).map(async ([key, { src }]) => [
+        key,
+        await load(src),
+      ]),
     ),
   );
-  const cache = new Map();
   function texture(part, blinkIndex) {
-    if (blinkIndex === undefined && cache.has(part)) return cache.get(part);
     const { source, rect, box } = part;
     const canvas = document.createElement("canvas");
     canvas.width = box[2] * 2;
     canvas.height = box[3] * 2;
     const ctx = canvas.getContext("2d");
     ctx.imageSmoothingQuality = "high";
-    const scale = source === "leather" ? 4 : 1;
+    const scale = images[source].naturalWidth / artwork[source].width;
     ctx.drawImage(
       images[source],
       ...rect.map((n) => n * scale),
@@ -84,9 +85,7 @@ export async function buildSheet() {
       canvas.height,
     );
     if (blinkIndex !== undefined) blink(ctx, blinkIndex);
-    const bitmap = createImageBitmap(canvas);
-    if (blinkIndex === undefined) cache.set(part, bitmap);
-    return bitmap;
+    return createImageBitmap(canvas);
   }
   const textures = await Promise.all(
     rigs.map((rig) => Promise.all(order.map((name) => texture(rig[name])))),
@@ -94,42 +93,28 @@ export async function buildSheet() {
 
   const closed = await Promise.all(rigs.map(({ head }, i) => texture(head, i)));
 
-  // A short catchlight on a lock of hair or the corner of the glasses.
-  const sparkle = new Path2D(
-    "M0 -10 Q1 -1 7 0 Q1 1 0 10 Q-1 1 -7 0 Q-1 -1 0 -10",
-  );
-  const highlights = [
-    [42, -99],
-    [-39, -49],
-    [-49, -86],
-    [38, -49],
-  ];
   return function draw(ctx, index, pose, time) {
-    const phase = time === undefined ? -1 : (time + 1700 + index * 990) % 3750;
-    const blinking = phase >= 0 && phase < 110;
-    const ratio = ctx.canvas.width / 208;
+    const phase =
+      time === undefined
+        ? -1
+        : (time + index * 1250) % [4800, 5700, 4500, 5200][index];
+    const blinking = phase >= 2290 && phase < 2420;
+    const ratio = ctx.canvas.width / 168;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.clearRect(0, 0, 208, 232);
+    ctx.clearRect(0, 0, 168, 232);
     ctx.beginPath();
-    ctx.ellipse(104, 223, 57, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(84, 223, 50, 7, 0, 0, Math.PI * 2);
     ctx.fillStyle = "#17122459";
     ctx.fill();
-    pose.forEach(([x, y, angle, sx, sy], i) => {
+    pose.forEach(([x, y, angle], i) => {
       const a = (angle * Math.PI) / 180,
         c = Math.cos(a) * ratio,
         s = Math.sin(a) * ratio;
-      ctx.setTransform(c * sx, s * sx, -s * sy, c * sy, x * ratio, y * ratio);
+      ctx.setTransform(c, s, -s, c, x * ratio, y * ratio);
       const part = order[i];
       const bitmap =
         blinking && part === "head" ? closed[index] : textures[index][i];
       ctx.drawImage(bitmap, ...rigs[index][part].box);
-      if (part === "head" && phase > 580 && phase < 1100) {
-        const strength = Math.sin((Math.PI * (phase - 580)) / 520);
-        ctx.translate(...highlights[index]);
-        ctx.scale(strength, strength);
-        ctx.fillStyle = "#fffbe9";
-        ctx.fill(sparkle);
-      }
     });
   };
 }

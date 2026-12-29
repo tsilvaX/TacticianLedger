@@ -1,0 +1,130 @@
+// Feet stay planted. The chest rises slightly on the inhale, with the head
+// following a little later. Independent periods keep the group out of sync.
+export function pose(time, index, still = false) {
+  const base = [1, -2, 2, -1][index];
+  const phase =
+    (time * Math.PI * 2) / [4200, 4750, 3950, 4500][index] + index * 1.7;
+  const sway = still ? 0 : Math.sin(phase * 0.47);
+  const breath = still ? 0 : Math.sin(phase);
+  const nod = still ? 0 : Math.sin(phase - 0.32);
+  return [
+    [84, 170, 0],
+    [84, 170 - breath * 1.1, sway * 0.7],
+    [84 + sway * 1.3, 132 - nod * 1.65, base + nod * 0.55 + sway * 1.1],
+  ];
+}
+
+export function svgTransforms(parts) {
+  return parts.map(([x, y, a]) => `translate(${x} ${y}) rotate(${a})`);
+}
+
+export function startMotion(buildSheet) {
+  const preference = matchMedia("(prefers-reduced-motion: reduce)");
+  const canPlay = () =>
+    !preference.matches &&
+    (localStorage.motion ?? localStorage.dance) !== "off";
+  let playing = canPlay();
+  let frame = 0,
+    previous = 0,
+    elapsed = 0;
+  let draw;
+  const active = new Map();
+  // The SVG rig stays playable if this browser cannot create the sheet.
+  buildSheet()
+    .then((render) => {
+      draw = render;
+      mount();
+    })
+    .catch(() => {});
+  function prepare(figure) {
+    if (!draw || figure.tagName !== "svg") return figure;
+    const canvas = document.createElement("canvas");
+    const density = figure.closest(".step") && devicePixelRatio <= 1 ? 1 : 2;
+    canvas.width = 168 * density;
+    canvas.height = 232 * density;
+    canvas.className = "mascot character";
+    canvas.dataset.skin = figure.dataset.skin;
+    canvas.setAttribute("aria-hidden", "true");
+    draw(
+      canvas.getContext("2d"),
+      Number(canvas.dataset.skin),
+      pose(0, Number(canvas.dataset.skin), true),
+    );
+    figure.replaceWith(canvas);
+    return canvas;
+  }
+  function paint(time) {
+    const poses = new Map();
+    const modal = document.querySelector("dialog[open]");
+    for (const [figure, layers] of active) {
+      if (!figure.isConnected || figure.closest("dialog") !== modal) continue;
+      const index = Number(figure.dataset.skin);
+      if (!poses.has(index)) poses.set(index, pose(time, index));
+      const parts = poses.get(index);
+      if (figure.tagName === "CANVAS") draw(layers, index, parts, time);
+      else {
+        const transforms = svgTransforms(parts);
+        layers.forEach((layer, n) =>
+          layer.setAttribute("transform", transforms[n]),
+        );
+      }
+    }
+  }
+  function tick(now) {
+    if (now - previous >= 1000 / 24) {
+      elapsed += Math.min(180, now - previous);
+      previous = now;
+      paint(elapsed);
+    }
+    frame = requestAnimationFrame(tick);
+  }
+  function schedule() {
+    cancelAnimationFrame(frame);
+    if (playing && active.size && !document.hidden) {
+      previous = performance.now();
+      frame = requestAnimationFrame(tick);
+    }
+  }
+  const observer = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting && target.isConnected)
+        active.set(
+          target,
+          target.tagName === "CANVAS"
+            ? target.getContext("2d")
+            : target.querySelectorAll("use"),
+        );
+      else active.delete(target);
+    }
+    schedule();
+  });
+  function controls() {
+    for (const el of document.querySelectorAll("[data-motion]")) {
+      el.setAttribute("aria-pressed", String(playing));
+      el.title = playing ? "Pause animations" : "Play animations";
+      el.setAttribute("aria-label", el.title);
+    }
+  }
+  function mount() {
+    observer.disconnect();
+    active.clear();
+    document
+      .querySelectorAll(".character")
+      .forEach((el) => observer.observe(prepare(el)));
+    controls();
+    schedule();
+  }
+  function toggle() {
+    playing = !playing;
+    localStorage.motion = playing ? "on" : "off";
+    controls();
+    schedule();
+  }
+  preference.addEventListener("change", () => {
+    playing = canPlay();
+    controls();
+    schedule();
+  });
+  document.addEventListener("visibilitychange", schedule);
+  return { mount, toggle };
+}

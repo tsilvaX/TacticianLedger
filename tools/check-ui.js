@@ -75,28 +75,28 @@ try {
   assert.equal(await p.locator(".podium").count(), 3);
   assert.equal(await p.locator(".podium2 h3").innerText(), "Most Flexible");
   await p.emulateMedia({ reducedMotion: "reduce" });
-  await click(".dance-launch button");
+  await click(".lineup-launch button");
   const control = p.locator("dialog .play-control");
   assert.equal(await control.getAttribute("aria-pressed"), "false");
-  assert.equal(await p.locator("dialog .dancer").count(), 1);
+  assert.equal(await p.locator("dialog .character").count(), 1);
   // The SVG fallback can mask a broken URL or transparent sprite in the atlas.
-  await p.waitForSelector("dialog canvas.dancer");
+  await p.waitForSelector("dialog canvas.character");
   const painted = await p.evaluate(async () => {
     const { buildSheet } = await import("/residents.js");
-    const { pose } = await import("/dance.js");
+    const { pose } = await import("/motion.js");
     const draw = await buildSheet();
     const frame = document.createElement("canvas");
-    frame.width = 208;
+    frame.width = 168;
     frame.height = 232;
     const ctx = frame.getContext("2d", { willReadFrequently: true });
     return [0, 1, 2, 3].map((index) => {
       draw(ctx, index, pose(0, index, true));
-      // Sample the head, chest emblem and both boots, above the shadow.
+      // Sample the head, shirt and both boots, above the shadow.
       return [
-        [104, 72],
-        [104, 150],
-        [79, 209],
-        [129, 209],
+        [84, 72],
+        [84, 150],
+        [59, 214],
+        [109, 214],
       ].every(([x, y]) => ctx.getImageData(x, y, 1, 1).data[3] > 240);
     });
   });
@@ -105,8 +105,8 @@ try {
   assert.equal(await control.getAttribute("aria-pressed"), "true");
   await control.click();
   assert.equal(await control.getAttribute("aria-pressed"), "false");
-  await p.getByLabel("Close", { exact: true }).click();
-  await click(".who");
+  await click(".lineup .member");
+  assert.equal(await p.locator("dialog h2").innerText(), id);
   assert.equal(
     await p.locator(".resident").getAttribute("aria-pressed"),
     "false",

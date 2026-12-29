@@ -1,5 +1,5 @@
 import { readRoster, storeRoster } from "./storage.js";
-import { startDance } from "./dance.js";
+import { startMotion } from "./motion.js";
 import { mascot, resident, characterArt, buildSheet } from "./residents.js";
 import { bedroom } from "./room.js";
 import { catalog } from "./catalog.js";
@@ -82,10 +82,10 @@ let syncing = false,
   b = 1;
 
 document.body.insertAdjacentHTML("afterbegin", characterArt());
-const dance = startDance(buildSheet);
+const motion = startMotion(buildSheet);
 dialog.addEventListener("close", () => {
   dialog.innerHTML = "";
-  dance.mount();
+  motion.mount();
 });
 const name = (p) => esc(p.id.split("#")[0]);
 function avatar(p) {
@@ -97,19 +97,21 @@ const podiumNames = [
   ["shuffle", "Most Flexible", "Distinct builds · Last 20"],
 ];
 function playControl() {
-  return `<button class="play-control" data-dance onclick="danceToggle()">${icon("pause")}${icon("play")}</button>`;
+  return `<button class="play-control" data-motion onclick="motionToggle()">${icon("pause")}${icon("play")}</button>`;
 }
-function squadDance() {
-  const ids = (sample ? demo() : roster).map((p) => p.id);
+function showLineup() {
+  const crew = sample ? demo() : roster;
   modal(
-    icon("disc-3") + "Squad dance",
-    `<div class="dance-hall">
-    <div class="reflector" aria-hidden="true"></div>
-    <div class="lights" aria-hidden="true"></div>
-    <div class="equalizer" aria-hidden="true">${Array.from({ length: 40 }, (_, i) => `<span style="height:${20 + Math.round(65 * Math.sin(i * 1.2) ** 2)}%;--lag:-${((i * 17) % 31) / 10}s"></span>`).join("")}</div>
-    <div class="dance-floor" aria-hidden="true"></div>
-    <div class="crew">${ids.map((id) => `<div class="performer" style="--accent:${resident(id).color}">${mascot(id)}<strong>${name({ id })}</strong></div>`).join("")}</div>
-  </div><div class="dance-controls">${playControl()}</div>`,
+    icon("users") + "Squad lineup",
+    `<div class="lineup">${crew
+      .map(
+        ({ id }, i) =>
+          `<button class="member" style="--accent:${resident(id).color}" onclick="openRoom(${i})" aria-label="Visit ${esc(id)} room">
+          ${mascot(id)}<strong>${name({ id })}</strong>
+        </button>`,
+      )
+      .join("")}</div>
+      <div class="lineup-controls">${playControl()}</div>`,
   );
 }
 function podiums() {
@@ -231,7 +233,7 @@ function draw() {
     )
     .join("");
   $("main").innerHTML =
-    `<section class="${page === 0 ? "home" : ""}"><div><label><b></b>${sample ? "Demo · " : ""}Set 19 &nbsp; / &nbsp; ${sample ? squad.length : roster.length} players</label>${page === 0 && (sample || roster.length) ? `<div class="dance-launch"><button onclick="squadDance()">${icon("disc-3")}Squad dance</button>${playControl()}</div>` : ""}<h1>${["Squad standings", "Rivalries", "Hall of fame"][page]}<em>.</em></h1></div><img src="/king.svg" alt=""></section>
+    `<section class="${page === 0 ? "home" : ""}"><div><label><b></b>${sample ? "Demo · " : ""}Set 19 &nbsp; / &nbsp; ${sample ? squad.length : roster.length} players</label>${page === 0 && (sample || roster.length) ? `<div class="lineup-launch"><button onclick="showLineup()">${icon("users")}Lineup</button>${playControl()}</div>` : ""}<h1>${["Squad standings", "Rivalries", "Hall of fame"][page]}<em>.</em></h1></div><img src="/king.svg" alt=""></section>
 ${page === 0 ? podiums() : ""}
 <article><h2>${icon(["trophy", "swords", "award"][page])}${tabs[page]}</h2><select aria-label="Queue" id="queue">${options(
       [
@@ -290,7 +292,7 @@ ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
     showReceipts();
   }
   icons();
-  dance.mount();
+  motion.mount();
 }
 function table() {
   const rows = players
@@ -319,7 +321,7 @@ function table() {
   return `<div class="panel"><div class="row heading"><span>#</span><span>Tactician</span><span>Titles</span>${head("Avg.<span class=long> place</span>", "avg")}${head("Top 4", 9)}${head("Win %", 0)}<span>Last 5</span><span title="Visit room"></span></div>${rows
     .map(
       (p, i) =>
-        `<div class="row player" onclick="profile(${players.indexOf(p)})"><span class="rank">${i + 1}</span><button class="who" aria-label="Visit ${esc(p.id)} room">${avatar(p)}<span>${name(p)}<sub>#${esc(p.id.split("#")[1])} · ${p.n} games</sub></span></button><div class="stack">${titleStack(p)}</div><strong>${p.avg.toFixed(2)}</strong><span>${fmt(p, 9)}</span><span>${fmt(p, 0)}</span><div class="places">${p.games
+        `<div class="row player" onclick="profile(${players.indexOf(p)})"><span class="rank">${i + 1}</span><button class="who" aria-label="Visit ${esc(p.id)} room">${avatar(p)}<span>${name(p)}<sub>#${esc(p.id.split("#")[1])} · ${p.n} games</sub></span></button><div class="stack">${titleStack(p)}</div><strong data-stat="Avg. place">${p.avg.toFixed(2)}</strong><span data-stat="Top 4">${fmt(p, 9)}</span><span data-stat="Win rate">${fmt(p, 0)}</span><div class="places">${p.games
           .slice(0, 5)
           .map((g) => chip(g.placement))
           .join("")}</div>${icon("door-open")}</div>`,
@@ -488,7 +490,7 @@ function modal(title, html) {
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
   icons();
-  dance.mount();
+  motion.mount();
 }
 function openRoom(index) {
   const p = (sample ? demo() : roster)[index];
@@ -529,7 +531,7 @@ function roomView(p, i) {
         })
         .join("")}</div>
       <button class="monitor" ${favorite ? `onclick="profile(${i},1)"` : "disabled"}><span>${favorite ? "MAIN COMP · " + favorite.count + "×" : "OFFLINE"}</span>${favorite ? esc(favorite.key.name) : "—"}</button>
-      <button class="resident" data-dance onclick="danceToggle()">${mascot(p.id)}</button>
+      <button class="resident" data-motion onclick="motionToggle()">${mascot(p.id)}</button>
       <button class="lamp" aria-label="Toggle desk lamp" aria-pressed="true" onclick="this.setAttribute('aria-pressed',!this.closest('.bedroom').classList.toggle('dim'))"></button>
     </div>
     <div class="room-nav">
@@ -1049,8 +1051,8 @@ Object.assign(window, {
   profile,
   openRoom,
   goStage,
-  squadDance,
-  danceToggle: dance.toggle,
+  showLineup,
+  motionToggle: motion.toggle,
   viewAwards,
   filterBuilds,
   pin,

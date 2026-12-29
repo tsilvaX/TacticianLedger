@@ -1,4 +1,4 @@
-import { pose } from "./dance.js";
+import { pose } from "./motion.js";
 import { resident } from "./residents.js";
 import { assignTitles, board } from "./titles.js";
 import {
@@ -430,30 +430,28 @@ test("a returning roster migrates the rename and pins without resetting the squa
   assert.equal(new Set(squad.map((id) => resident(id).index)).size, 4);
   assert.deepEqual(Object.keys(snapshot.players), squad);
 });
-test("all four dance rigs loop smoothly with a planted foot on every step", () => {
+test("idle motion keeps each player grounded, with small independent movements", () => {
+  const starts = new Set();
   for (const index of [0, 1, 2, 3]) {
-    assert.deepEqual(
-      pose(0, index)
-        .flat()
-        .map((x) => x.toFixed(3)),
-      pose(16, index)
-        .flat()
-        .map((x) => x.toFixed(3)),
-    );
-    const frames = Array.from({ length: 240 }, (_, i) => pose(i / 15, index));
-    for (const [n, frame] of frames.entries()) {
-      assert.equal(frame.length, 14);
-      assert(frame.flat().every(Number.isFinite));
-      const planted = frame[4][1] === 210 || frame[5][1] === 210;
-      assert.equal(planted, true);
-      const next = frames[(n + 1) % frames.length];
-      frame.forEach((value, i) => {
-        const [x, y] = value,
-          [a, b] = next[i];
-        assert.ok(Math.hypot(a - x, b - y) < 24, "continuous limb movement");
+    const rest = pose(0, index, true);
+    assert.deepEqual(pose(7500, index, true), rest);
+    const positions = new Set();
+    starts.add(pose(0, index)[2][1]);
+    let last = pose(0, index);
+    for (let t = 0; t < 15000; t += 50) {
+      const frame = pose(t, index);
+      assert.deepEqual(frame[0], rest[0]);
+      assert.equal(frame.length, 3);
+      frame.forEach(([x, y, angle], layer) => {
+        const [cx, cy, tilt] = rest[layer];
+        assert.ok(Math.hypot(x - cx, y - cy) < 2.2);
+        assert.ok(Math.abs(angle - tilt) < 2);
+        assert.ok(Math.hypot(x - last[layer][0], y - last[layer][1]) < 0.2);
       });
+      positions.add(frame[2][1]);
+      last = frame;
     }
-    for (const layer of [4, 5, 6, 9, 12, 13])
-      assert.ok(new Set(frames.map((f) => f[layer].join())).size > 50);
+    assert.ok(positions.size > 50);
   }
+  assert.equal(starts.size, 4);
 });
