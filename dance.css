@@ -25,7 +25,7 @@
 .face .avatar {
   width: 100%;
   height: 100%;
-  transform: translateY(3%) scale(1.12);
+  transform: translateY(1%) scale(1.08);
 }
 .bedroom .resident {
   width: 24%;
@@ -41,31 +41,6 @@
   text-align: center;
   min-width: 170px;
   overflow-wrap: anywhere;
-}
-.eyelids {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: wink 5.625s infinite;
-}
-.wink1 {
-  animation-delay: -1s;
-}
-.wink2 {
-  animation-delay: -3s;
-}
-@keyframes wink {
-  0%,
-  26%,
-  30%,
-  87%,
-  91%,
-  100% {
-    transform: scaleY(1);
-  }
-  28%,
-  89% {
-    transform: scaleY(0.05);
-  }
 }
 .home label,
 .home .dance-launch {
@@ -293,8 +268,7 @@ dialog:has(.dance-hall) {
 }
 body:has(.play-control[aria-pressed="false"]) .lights:before,
 body:has(.play-control[aria-pressed="false"]) .lights:after,
-body:has(.play-control[aria-pressed="false"]) .equalizer span,
-body:has(.play-control[aria-pressed="false"]) .eyelids {
+body:has(.play-control[aria-pressed="false"]) .equalizer span {
   animation-play-state: paused;
 }
 @media (max-width: 620px) {
@@ -367,7 +341,6 @@ body:has(.play-control[aria-pressed="false"]) .eyelids {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .eyelids,
   .equalizer span,
   .lights:before,
   .lights:after {

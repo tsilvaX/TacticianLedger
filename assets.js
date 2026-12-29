@@ -8,6 +8,8 @@ export const files = {
   "/stats.js": "stats.js",
   "/style.css": "style.css",
   "/club.css": "club.css",
+  "/faces.webp": "faces.webp",
+  "/outfits.webp": "outfits.webp",
   "/portraits.js": "portraits.js",
   "/dance.js": "dance.js",
   "/dance.css": "dance.css",

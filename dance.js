@@ -51,9 +51,8 @@ const transform = (x, y, a = 0, d = 1, scale = 1) => [
 
 export function svgTransforms(parts) {
   return parts.map(
-    ([x, y, a, sx, sy], i) =>
-      `translate(${x} ${y}) rotate(${a}) scale(${sx} ${sy})` +
-      (i === 9 ? " translate(-72 -125)" : ""),
+    ([x, y, a, sx, sy]) =>
+      `translate(${x} ${y}) rotate(${a}) scale(${sx} ${sy})`,
   );
 }
 
@@ -107,7 +106,14 @@ export function pose(beat, index, still = false) {
     : lean * 0.75 + Math.cos((t - 0.2) * pi) * 7;
   const headX = sx + Math.sin(headTilt * rad) * 4,
     headY = sy - (still ? 1 : 2 * Math.sin(t * pi * 2));
-  const angles = still ? [35, -21, 40, -26] : arms(t);
+  const angles = still
+    ? [
+        [52, -58, 36, 9],
+        [36, 7, 52, -58],
+        [51, -57, 51, -57],
+        [38, 5, 56, -61],
+      ][index]
+    : arms(t);
   const parts = [];
   parts[6] = transform(hipX, hipY, lean);
   parts[9] = transform(headX, headY, headTilt);
@@ -145,8 +151,8 @@ export function pose(beat, index, still = false) {
       1 + lift * 0.12,
     );
 
-    const ax = sx + side * 22,
-      ay = sy + 5 + side * Math.sin(lean * rad) * 22;
+    const ax = sx + side * 26,
+      ay = sy + 5 + side * Math.sin(lean * rad) * 26;
     const upper = lean - side * angles[j * 2],
       lower = lean - side * angles[j * 2 + 1];
     const ex = ax - 24 * Math.sin(upper * rad),
@@ -193,7 +199,6 @@ export function startDance(buildSheet) {
       canvas.getContext("2d"),
       Number(canvas.dataset.skin),
       pose(0, Number(canvas.dataset.skin), true),
-      false,
     );
     figure.replaceWith(canvas);
     return canvas;
@@ -207,8 +212,7 @@ export function startDance(buildSheet) {
       if (!poses.has(index))
         poses.set(index, pose((time * bpm) / 60000, index));
       const parts = poses.get(index);
-      if (figure.tagName === "CANVAS")
-        draw(layers, index, parts, (time + index * 990) % 3750 < 100);
+      if (figure.tagName === "CANVAS") draw(layers, index, parts, time);
       else {
         const transforms = svgTransforms(parts);
         layers.forEach((layer, n) =>

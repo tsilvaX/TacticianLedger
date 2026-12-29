@@ -19,6 +19,7 @@ createServer(async (req, res) => {
         json: "application/json",
         css: "text/css",
         woff2: "font/woff2",
+        webp: "image/webp",
         svg: "image/svg+xml",
       }[pathname.split(".").pop()] || "text/html",
     );
