@@ -20,6 +20,14 @@ function matchList(payload) {
   }
   return [];
 }
+// Keep catalog IDs only, never an item object or other player information.
+function gear(items) {
+  if (!Array.isArray(items)) return { items: 0 };
+  const itemNames = items
+    .map((i) => (typeof i === "string" ? i : i?.key))
+    .filter((id) => typeof id === "string" && /^[A-Za-z0-9_]{2,100}$/.test(id));
+  return { items: items.length, ...(itemNames.length ? { itemNames } : {}) };
+}
 export function publicMatches(html) {
   const payload = Array.from(
     html.matchAll(
@@ -51,7 +59,7 @@ export function publicMatches(html) {
       units: m.units.map((u) => ({
         character_id: u.key,
         tier: u.observedStar ?? u.star,
-        items: u.items?.length ?? 0,
+        ...gear(u.items),
       })),
       traits: m.traits
         .filter((t) => t.style > 0)
@@ -125,6 +133,14 @@ export function metaMatches(data, id) {
       queue: m.queue_id,
       set: 19,
       patch: m.patch,
+      before:
+        m.queue_id === 1100
+          ? rankedRating({
+              num_games: 1,
+              rating_numeric: m.summary.player_rating_numeric,
+              rating_text: m.summary.player_rating,
+            })
+          : null,
       placement: m.placement,
       level: m.summary.level,
       gold_left: null,
@@ -132,7 +148,7 @@ export function metaMatches(data, id) {
       units: m.summary.units.map((u) => ({
         character_id: u.character_id,
         tier: u.tier,
-        items: u.itemNames?.length ?? 0,
+        ...gear(u.itemNames),
       })),
     }));
 }
@@ -157,7 +173,10 @@ async function metaGames(id) {
   );
   if (!r.ok) throw Error("MetaTFT unavailable");
   const data = await r.json();
-  return { games: metaMatches(data, id), rating: rankedRating(data.ranked) };
+  const games = metaMatches(data, id);
+  const rating = rankedRating(data.ranked);
+  const latest = games.find((g) => g.queue === 1100);
+  return { games, rating, ratingMid: rating && latest?.mid };
 }
 
 // LoLCHESS returns the whole lobby. Only retain the requested player's board.
@@ -197,6 +216,21 @@ export function chessMatches(data, id) {
       endedAt: m.gameCreatedAt,
       set: 19,
       patch: m.patchVersion,
+      // Only store the intersection, without any opponents' IDs or boards.
+      contested: p.units
+        .filter(
+          (u) =>
+            u.items?.length >= 2 &&
+            m.participants.some(
+              (other) =>
+                other !== p &&
+                other.units?.some(
+                  (v) =>
+                    v.character_id === u.character_id && v.items?.length >= 2,
+                ),
+            ),
+        )
+        .map((u) => u.character_id),
       queue: m.queueId,
       placement: p.placement,
       level: p.level,
@@ -210,7 +244,7 @@ export function chessMatches(data, id) {
       units: p.units.map((u) => ({
         character_id: u.character_id,
         tier: u.tier,
-        items: u.items?.length ?? 0,
+        ...gear(u.items),
       })),
     });
   }
@@ -258,6 +292,7 @@ export async function publicHistory(id) {
   return {
     games,
     rating: results[0].value?.rating,
+    ratingMid: results[0].value?.ratingMid,
     archive: results[1].value?.archive,
     source: sources.join(" + "),
     partial: games.length > 0 && sources.length === 1,

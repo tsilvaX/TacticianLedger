@@ -1,6 +1,18 @@
 // The scene is drawn in a 760 by 408 coordinate space. Interactive objects
 // sit above the illustration so they can be reached by keyboard and touch.
-export function bedroom(index) {
+export function bedroom(index, { wins, messy }, rating) {
+  const tier = Math.min(7, Math.floor((rating?.score ?? 0) / 400));
+  const trim =
+    [
+      "#aea5b2",
+      "#c18767",
+      "#ded7ea",
+      "#ffd173",
+      "#99e4ec",
+      "#5de2a4",
+      "#88bcff",
+      "#ce8af8",
+    ][tier] ?? "#eee";
   const sky = ["#7a4774", "#74549b", "#504e96", "#286473"][index];
   const skyline = Array.from({ length: 12 }, (_, i) => {
     const y = 113 + ((17 * i + index * 11) % 45);
@@ -83,7 +95,33 @@ export function bedroom(index) {
     <path d="M523 346L547 333L578 346M548 338V308" fill="none" stroke-width="8"/>
     <rect x="509" y="299" width="81" height="16" rx="8" fill="var(--coat)"/>
     <path fill="var(--coat)" d="M518 303L507 271Q505 254 522 255H553Q563 256 563 269L566 303Z"/>
-    <path stroke="#ffefd2" d="M520 264H549" stroke-width="4"/>
+    <path stroke="${trim}" d="M520 264H549M648 310H713" stroke-width="4"/>
+    ${tier >= 3 ? `<path d="M454 277H733" stroke="${trim}"/><path d="M511 279L524 300H553L563 282" stroke="${trim}" fill="none" stroke-width="3"/>` : ""}
+    ${tier >= 5 ? `<path d="M506 268L494 253L496 277L515 288M564 265L577 249L575 276L565 287" fill="${trim}"/>` : ""}
+    ${
+      wins
+        ? `<g transform="translate(473 229)" stroke-width="3">
+    <path d="M-14 2Q-39-4-26 12Q-19 20-10 18M14 2Q39-4 26 12Q19 20 10 18M-5 15V26H-13V31H13V26H5V15" fill="#ed9e45"/>
+    <path d="M-18-8H18Q18 17 0 20Q-18 17-18-8Z" fill="${wins >= 5 ? "#ffce44" : "#f2a567"}"/>
+    <path d="M-12-4H12M-11 1Q-11 8-6 10" stroke="#fff5b5" fill="none"/>
+    <path d="M0-1L2 4L7 6L2 8L0 13L-2 8L-7 6L-2 4Z" fill="#fff3ae" stroke="none"/>
+    </g>`
+        : ""
+    }
+    ${
+      messy
+        ? `<g stroke-width="3">
+      <path d="M602 352L677 343L718 359V378L641 390L602 371Z" fill="#ce725b"/>
+      <path d="M602 352L677 343L718 359L641 370Z" fill="#f6d2a2"/>
+      <path d="M603 362L641 380L715 369" fill="none"/>
+      <ellipse cx="660" cy="356" rx="22" ry="6" fill="#c64848" stroke="none"/>
+      <g transform="translate(544 377) rotate(-57)">
+       <rect x="-12" y="-20" width="24" height="39" rx="4" fill="#54939e"/>
+       <ellipse cy="-19" rx="12" ry="5" fill="#ded2cc"/>
+       <path d="M-10-4L10 4" stroke="#f4e5ae" stroke-width="6"/>
+      </g></g>`
+        : ""
+    }
     <circle cx="682" cy="178" r="94" fill="url(#light)" class="glow" stroke="none"/>
     <path d="M708 244L725 207L695 177M701 245H720" stroke="#251f39" stroke-width="7" fill="none"/>
     <path d="M666 175Q689 147 706 173L710 189H664Z" fill="#ffb258"/>

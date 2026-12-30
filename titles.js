@@ -139,7 +139,7 @@ const specials = [
   ],
   ["No Scout No Pivot", "Most games on one build", "eye-off", null],
 ];
-function exclusiveAwards(players) {
+export function exclusiveAwards(players) {
   return specials.map(([name, rule, icon, score, suffix = ""]) => {
     const candidates = players
       .filter((p) => p.n >= 3)

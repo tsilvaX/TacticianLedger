@@ -1,3 +1,15 @@
+import { items } from "./items.js";
+import {
+  ladder,
+  roomProgress,
+  chronicle,
+  windowGames,
+  rivalry,
+  social,
+  signed,
+} from "./league.js";
+import { makeViews, crest } from "./social.js";
+import { downloadRecap } from "./recap.js";
 import { readRoster, storeRoster } from "./storage.js";
 import { startMotion } from "./motion.js";
 import { mascot, resident, characterArt, buildSheet } from "./residents.js";
@@ -15,7 +27,6 @@ import {
   migratePins,
   matchHistory,
   mergeGames,
-  sampleGames,
   archivePages,
   standings,
   receipt,
@@ -53,6 +64,7 @@ for (const p of roster) {
       p.archiveTotal ?? 0,
     );
     if (!p.synced || snapshot.asOf > p.synced) {
+      p.ratingMid = snapshot.ratingMids?.[p.id] ?? p.ratingMid;
       p.rating = snapshot.ratings?.[p.id] ?? p.rating;
       p.source = snapshot.sources?.[p.id];
       p.synced = snapshot.asOf;
@@ -80,6 +92,8 @@ let syncing = false,
   winners,
   a = 0,
   b = 1;
+let rooms, crew, insight, chron, historyKey, modalEntries;
+const feedOptions = { days: 7, kind: "All", hidden: new Set(), limit: 10 };
 
 document.body.insertAdjacentHTML("afterbegin", characterArt());
 const motion = startMotion(buildSheet);
@@ -100,14 +114,13 @@ function playControl() {
   return `<button class="play-control" data-motion onclick="motionToggle()">${icon("pause")}${icon("play")}</button>`;
 }
 function showLineup() {
-  const crew = sample ? demo() : roster;
   modal(
     icon("users") + "Squad lineup",
     `<div class="lineup">${crew
       .map(
         ({ id }, i) =>
           `<button class="member" style="--accent:${resident(id).color}" onclick="openRoom(${i})" aria-label="Visit ${esc(id)} room">
-          ${mascot(id)}<strong>${name({ id })}</strong>
+          ${mascot(id, false, rooms[i].look)}<strong>${name({ id })}</strong>
         </button>`,
       )
       .join("")}</div>
@@ -115,19 +128,19 @@ function showLineup() {
   );
 }
 function podiums() {
-  return `<div class="podiums">${standings(sample ? demo() : roster)
+  return `<div class="podiums">${standings(crew)
     .map((group, i) => {
       const [symbol, title, rule] = podiumNames[i];
       return `<div class="podium podium${i}" title="All queues. Ties go to more games, then better average placement.">
-      <h3>${icon(symbol)}${title}</h3><div class="pod-rule">${rule}</div>
+      <h3>${icon(symbol)}${title}</h3><button class="pod-history" aria-label="${title} history" title="Standings history" onclick="podiumHistory(${i})">${icon("history")}</button><div class="pod-rule">${rule}</div>
       <div class="steps">${[1, 0, 2]
         .map((j) => {
           const p = group[j];
           return `<button class="step s${j}" ${p ? `onclick="openRoom(${p.index})" aria-label="${j + 1}. ${esc(p.id)}, ${esc(p.label)}. Visit room"` : "disabled"}>
-          <span class="ontop">${p ? mascot(p.id) : icon("user-round")}</span>
-          <span class="plinth"><span>${j + 1}</span></span>
+          <span class="ontop">${p ? mascot(p.id, false, rooms[p.index].look) : icon("user-round")}</span>
+          <span class="plinth">${i === 0 && p ? crest(crew[p.index].rating) : ""}<span>${j + 1}</span>${p ? views.movement(p, j, chron.timeline[1], i) : ""}</span>
           <strong class="${p?.id.split("#")[0].length > 13 ? "long-name" : ""}">${p ? name(p) : "—"}</strong>
-          <span class="score">${p ? esc(p.label) : ""}</span>
+          <span class="score">${p ? esc(p.label) : ""}</span>${i === 0 ? (p ? views.ladderStatus(crew[p.index]) : '<span class="today"></span>') : ""}
         </button>`;
         })
         .join("")}</div></div>`;
@@ -186,7 +199,7 @@ const fmt = (p, i) =>
     : i >= 10 || [0, 3, 6, 8, 9].includes(i)
       ? Math.round(p.values[i] * 100) + "%"
       : Number(p.values[i].toFixed(2));
-const tabs = ["Leaderboard", "Head to head", "Awards"];
+const tabs = ["Leaderboard", "Head to head", "Awards", "Activity"];
 const options = (arr, current) =>
   arr
     .map(
@@ -200,20 +213,53 @@ const options = (arr, current) =>
         "</option>",
     )
     .join("");
+const views = makeViews({ esc, avatar, icon, name, dateLabel, chip });
+function showActivity() {
+  return views.activity(crew, chron.events, feedOptions, page === 0);
+}
+function updateActivity() {
+  $("#activity").innerHTML = showActivity();
+  icons();
+}
+function hero() {
+  return `<div class="squad-art" aria-hidden="true"><span class="moon"></span>
+  ${crew
+    .slice(0, 4)
+    .map((p) => avatar(p))
+    .join("")}</div>`;
+}
 function draw() {
   const selected = [players?.[a]?.id, players?.[b]?.id];
   receiptOffset = 0;
-  players = (sample ? demo() : roster)
+  crew = sample ? demo() : roster;
+  rooms = crew.map((p) => {
+    const progress = roomProgress(p, crew);
+    const saved = localStorage.getItem("look-" + p.id);
+    const look =
+      progress.looks.find((v) => v.key === saved && v.unlocked)?.key ?? "top";
+    return { ...progress, look };
+  });
+  if (
+    !historyKey ||
+    historyKey.length !== crew.length ||
+    crew.some((p, i) => historyKey[i] !== p.games)
+  ) {
+    chron = chronicle(crew);
+    historyKey = crew.map((p) => p.games);
+  }
+  players = crew
     .map((p, index) =>
       stats({
         ...p,
         index,
-        games: sampleGames(p.games, queue, count),
+        games: windowGames(p.games, queue, count),
+        lp: new Map(ladder(p).map((r) => [r.game.mid, r.delta])),
       }),
     )
     .filter((p) => p.n)
     .sort((x, y) => x.avg - y.avg);
   winners = assignTitles(players, awards);
+  insight = social(players);
   const pairIndexes = selected.map((id) =>
     players.findIndex((p) => p.id === id),
   );
@@ -227,15 +273,15 @@ function draw() {
         '" onclick="go(' +
         i +
         ')">' +
-        icon(["trophy", "swords", "award"][i]) +
+        icon(["trophy", "swords", "award", "activity"][i]) +
         t +
         "</button>",
     )
     .join("");
   $("main").innerHTML =
-    `<section class="${page === 0 ? "home" : ""}"><div><label><b></b>${sample ? "Demo · " : ""}Set 19 &nbsp; / &nbsp; ${sample ? squad.length : roster.length} players</label>${page === 0 && (sample || roster.length) ? `<div class="lineup-launch"><button onclick="showLineup()">${icon("users")}Lineup</button>${playControl()}</div>` : ""}<h1>${["Squad standings", "Rivalries", "Hall of fame"][page]}<em>.</em></h1></div><img src="/king.svg" alt=""></section>
+    `<section class="${page === 0 ? "home" : ""}"><div><label><b></b>${sample ? "Demo · " : ""}Set 19 &nbsp; / &nbsp; ${crew.length} players</label>${page === 0 && (sample || roster.length) ? `<div class="lineup-launch"><button onclick="showLineup()">${icon("users")}Lineup</button>${playControl()}</div>` : ""}<h1>${["Squad standings", "Rivalries", "Hall of fame", "Activity"][page]}<em>.</em></h1></div>${hero()}</section>
 ${page === 0 ? podiums() : ""}
-<article><h2>${icon(["trophy", "swords", "award"][page])}${tabs[page]}</h2><select aria-label="Queue" id="queue">${options(
+<article class="${page === 3 ? "feed-head" : ""}"><h2>${icon(["trophy", "swords", "award", "activity"][page])}${tabs[page]}</h2><select aria-label="Queue" id="queue">${options(
       [
         [0, "All queues"],
         [1100, "Ranked"],
@@ -243,10 +289,13 @@ ${page === 0 ? podiums() : ""}
       ],
       queue,
     )}</select><select aria-label="Game count" id="count">${options(
-      [5, 10, 20, 50, 100, 200, 0].map((v) => [
-        v,
-        v ? "Last " + v + " games" : "All games",
-      ]),
+      [5, 10, 20, 50, 100, 200, 0]
+        .map((v) => [v, v ? "Last " + v + " games" : "All games · Set 19"])
+        .concat([
+          ["today", "Today"],
+          ["week", "This week"],
+          ["patch", "This patch"],
+        ]),
       count,
     )}</select></article>
 ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
@@ -276,18 +325,20 @@ ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
     draw();
   };
   $("#count").onchange = (e) => {
-    count = +e.target.value;
+    count = Number.isFinite(+e.target.value) ? +e.target.value : e.target.value;
     draw();
   };
   $("#body").innerHTML =
-    !players.length && page !== 0
-      ? "No matches here yet. Check the queue or open Manage squad to add games."
-      : page === 0
-        ? table()
-        : page === 1
-          ? compare()
-          : awardsView();
-  if (players.length && page !== 2) {
+    page === 3
+      ? '<div id="activity">' + showActivity() + "</div>"
+      : !players.length && page !== 0
+        ? "No matches in this selection."
+        : page === 0
+          ? table() + '<div id="activity">' + showActivity() + "</div>"
+          : page === 1
+            ? compare()
+            : awardsView();
+  if (players.length && page < 2) {
     $("#body").insertAdjacentHTML("beforeend", '<div id="receipts"></div>');
     showReceipts();
   }
@@ -328,7 +379,7 @@ function table() {
     )
     .join(
       "",
-    )}${sample ? "" : roster.map((p, index) => (players.some((x) => x.id === p.id) ? "" : `<button class="row player waiting" onclick="openRoom(${index})"><span class="rank">–</span><div class="who">${avatar(p)}<div>${name(p)}<sub>#${esc(p.id.split("#")[1])} · 0 games</sub></div></div><span class="empty">${p.games.length ? "No games in this queue" : "No Set 19 games yet"}</span>${icon("door-open")}</button>`)).join("")}</div>`;
+    )}${sample ? "" : roster.map((p, index) => (players.some((x) => x.id === p.id) ? "" : `<button class="row player waiting" onclick="openRoom(${index})"><span class="rank">–</span><div class="who">${avatar(p)}<div>${name(p)}<sub>#${esc(p.id.split("#")[1])} · 0 games</sub></div></div><span class="empty">${p.games.length ? "No games in this selection" : "No Set 19 games yet"}</span>${icon("door-open")}</button>`)).join("")}</div>`;
 }
 const timeLabel = (ms) =>
   new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -356,11 +407,13 @@ function renderSync() {
 function awardsView() {
   const exclusive = titleView === "Exclusive";
   const list = exclusive ? winners.exclusive : winners.shared;
-  return `<div class="segmented">${["Exclusive", "Shared", "Set 19 builds"].map((t) => `<button class="${t === titleView ? "active" : ""}" onclick="viewAwards('${t}')">${t}</button>`).join("")}</div>
+  return `<div class="segmented">${["Exclusive", "Shared", "Records", "Set 19 builds"].map((t) => `<button class="${t === titleView ? "active" : ""}" onclick="viewAwards('${t}')">${t}</button>`).join("")}</div>
  ${
-   titleView === "Set 19 builds"
-     ? buildLibrary()
-     : `<div class="caption rules">${exclusive ? "One holder per title · 3+ games · Ties go to the latest qualifying game, then Riot ID." : "Everyone who meets the rule qualifies · 3+ games · Showing earned titles."}</div>
+   titleView === "Records"
+     ? views.recordBook(insight, players)
+     : titleView === "Set 19 builds"
+       ? buildLibrary()
+       : `<div class="caption rules">${exclusive ? "One holder per title · 3+ games · Ties go to the latest qualifying game, then Riot ID." : "Everyone who meets the rule qualifies · 3+ games · Showing earned titles."}</div>
  <div class="grid">${
    list
      .map(
@@ -439,12 +492,20 @@ function compare() {
       k,
     ) +
     "</select>";
-  return `<div class="panel duel"><article>${side(a, b)}<button class="switch" aria-label="Swap players" onclick="swap()">${icon("arrow-left-right")}</button>${side(b, a)}</article><h2>${score[0] + score[1] ? score.join(" — ") : "No shared games"}</h2><div class="caption">Times placed higher in shared games</div><hr><div class="caption">All selected games</div>${metrics(x, y)}</div>`;
+  return `<div class="panel duel"><article>${side(a, b)}<button class="switch" aria-label="Swap players" onclick="swap()">${icon("arrow-left-right")}</button>${side(b, a)}</article><h2>${score[0] + score[1] ? score.join(" — ") : "No shared games"}</h2><div class="caption">Times placed higher in shared games</div>${views.duel(rivalry(x, y), insight.profiles)}<hr><div class="caption">All selected games</div>${metrics(x, y)}</div>`;
 }
 function metrics(x, y) {
   return [
     ["Avg. placement", (p) => p.avg.toFixed(2)],
     ["Best top-four streak", (p) => p.best],
+    ["Fourths", (p) => p.games.filter((g) => g.placement === 4).length],
+    [
+      "Contested bot fours",
+      (p) => {
+        const r = insight.profiles.find((d) => d.p === p);
+        return r?.contested ? r.bot + " / " + r.contested : "—";
+      },
+    ],
     ["Reroll boards", (p) => Math.round((p.reroll / p.n) * 100) + "%"],
     ["Distinct build matches", (p) => p.builds.length],
     ["Featured titles", (p) => featured(p).length],
@@ -493,11 +554,12 @@ function modal(title, html) {
   motion.mount();
 }
 function openRoom(index) {
-  const p = (sample ? demo() : roster)[index];
+  const p = crew[index];
   if (!p) return;
   let i = players.findIndex((x) => x.id === p.id);
   if (i < 0 && p.games.length) {
     queue = 0;
+    count = 20;
     draw();
     i = players.findIndex((x) => x.id === p.id);
   }
@@ -508,16 +570,36 @@ function openRoom(index) {
   );
   openProfile = { id: p.id, tab: 4 };
 }
+function equip(index, key) {
+  const choice = rooms[index]?.looks.find((l) => l.key === key && l.unlocked);
+  if (!choice) return;
+  const pos = dialog.scrollTop;
+  const dim = !!$(".bedroom.dim");
+  localStorage.setItem("look-" + crew[index].id, key);
+  draw();
+  openRoom(index);
+  $(".collection").open = true;
+  if (dim) $(".lamp").click();
+  dialog.scrollTop = pos;
+  $(".collection [aria-pressed=true]").focus({ preventScroll: true });
+}
 function roomView(p, i) {
-  const crew = sample ? demo() : roster;
   const { color, index } = resident(p.id);
   const nick = name(p);
   const titles = featured(p);
   const pinned = titles[0];
   const favorite = p.builds[0];
+  const progress = rooms[p.index];
+  const { look, wins, best, rival, looks, messy } = progress;
   return `<div class="room-wrap">
     <div class="bedroom" style="--coat:${color}">
-      ${bedroom(index)}
+      ${bedroom(index, progress, p.rating)}
+      ${
+        rival
+          ? `<button class="rival-frame" onclick="openRoom(${rival.index})" title="${esc(rival.other.id)} · Outplaced ${rival.ahead} times" aria-label="Visit ${esc(rival.other.id)} · ${rival.ahead} wins, ${rival.behind} losses">
+        ${avatar(rival.other)}<span class="rival-score">${rival.ahead}–${rival.behind}</span></button>`
+          : ""
+      }
       <button class="room-medal" ${pinned ? `onclick="profile(${i},0)" title="${esc(pinned.rule)}"` : "disabled"}>
         ${icon(pinned?.icon ?? "lock")}<span>${pinned ? esc(pinned.name) : "No titles yet"}</span>
       </button>
@@ -531,7 +613,7 @@ function roomView(p, i) {
         })
         .join("")}</div>
       <button class="monitor" ${favorite ? `onclick="profile(${i},1)"` : "disabled"}><span>${favorite ? "MAIN COMP · " + favorite.count + "×" : "OFFLINE"}</span>${favorite ? esc(favorite.key.name) : "—"}</button>
-      <button class="resident" data-motion onclick="motionToggle()">${mascot(p.id)}</button>
+      <button class="resident" data-motion onclick="motionToggle()">${mascot(p.id, false, look)}</button>
       <button class="lamp" aria-label="Toggle desk lamp" aria-pressed="true" onclick="this.setAttribute('aria-pressed',!this.closest('.bedroom').classList.toggle('dim'))"></button>
     </div>
     <div class="room-nav">
@@ -545,7 +627,18 @@ function roomView(p, i) {
       <button class="see-titles" onclick="profile(${i},0,true)">All titles ${icon("chevron-right")}</button></div>`
         : "<p>No Set 19 games yet.</p>"
     }
-    </div>`;
+    <details class="collection"><summary>${icon("shirt")}Wardrobe <strong>${looks.filter((l) => l.unlocked).length}/${looks.length}</strong>${icon("chevron-down")}</summary>
+      <div class="closet">${looks
+        .map(
+          (
+            l,
+          ) => `<button onclick="equip(${p.index},'${l.key}')" aria-pressed="${l.key === look}" ${l.unlocked ? "" : "disabled"}>
+        ${icon(!l.unlocked ? "lock" : l.key === look ? "check" : "shirt")}${l.label}<sub>${l.rule}</sub></button>`,
+        )
+        .join("")}</div>
+      <div class="collection-stats">${icon("trophy")}${wins} wins · Best top-four streak ${best}${messy ? " · 3 bot fours, room’s a mess" : ""}</div>
+      ${rival ? `<div class="collection-stats">${icon("frame")}Most outplaced · ${name(rival.other)} · ${rival.ahead}–${rival.behind}</div>` : ""}
+    </details></div>`;
 }
 function profile(i, tab = 4, expand = false) {
   const p = players[i];
@@ -631,12 +724,25 @@ function compName(g) {
   const champ = unit && catalog.champions[championId(unit.character_id)];
   return champ ? champ.name + " flex" : "Flex";
 }
+function gear(u) {
+  return `<span class="gear">${(u.itemNames ?? [])
+    .map((id) => {
+      const item = Object.hasOwn(items, id) ? items[id] : null;
+      if (!item) return `<span title="${esc(id)}">◆</span>`;
+      return `<img loading="lazy" title="${esc(item[0])}" alt="${esc(item[0])}" src="https://ddragon.leagueoflegends.com/cdn/${catalog.patch}/img/tft-item/${encodeURIComponent(item[1])}" onerror="this.hidden=true">`;
+    })
+    .join("")}</span>`;
+}
 function gameDetails(player, g, inline = false) {
+  const delta = player.lp?.get(g.mid);
+  const mini = g.units
+    .map((u) => portrait(championId(u.character_id), u.tier))
+    .join("");
   const units = g.units
     .map((u) => {
       const id = championId(u.character_id);
       const label = esc(catalog.champions[id]?.name ?? u.character_id);
-      return `<span class="unit">${portrait(id, u.tier) || '<span class="unknown">' + u.tier + "★</span>"}<span>${label}</span></span>`;
+      return `<span class="unit">${portrait(id, u.tier) || '<span class="unknown">' + u.tier + "★</span>"}<span>${label}</span>${gear(u)}</span>`;
     })
     .join("");
   const info = [
@@ -649,9 +755,9 @@ function gameDetails(player, g, inline = false) {
     .join(" · ");
   const comp = esc(compName(g));
   return `<details class="game" data-board="${esc([inline, player.id, g.mid].join("/"))}">
-    <summary>${chip(g.placement)}<span>${inline ? name(player) : comp}<sub>${inline ? comp : gameMeta(g)}</sub></span>${icon("chevron-down")}</summary>
+    <summary>${chip(g.placement)}<span>${inline ? name(player) : comp}<sub>${inline ? comp : gameMeta(g)} ${delta != null ? `<span class="${delta >= 0 ? "up" : "down"}">${signed(delta)} LP</span>` : ""}</sub></span>${icon("chevron-down")}<span class="mini-board">${mini}</span></summary>
     <div class="board">${units}</div>
-    <div class="caption">${info}${inline ? `<button onclick="profile(${players.indexOf(player)},3)">History ${icon("arrow-up-right")}</button>` : g.comp ? guide(g.comp) : ""}</div>
+    <div class="caption">${info}${inline && players.includes(player) ? `<button onclick="profile(${players.indexOf(player)},3)">History ${icon("arrow-up-right")}</button>` : g.comp ? guide(g.comp) : ""}</div>
   </details>`;
 }
 function historyView(p) {
@@ -702,7 +808,7 @@ function showReceipts() {
           m,
           i,
         ) => `<div class="card slip"><div class="caption">${gameMeta(m.entries[0].game)}
-    <button onclick="copyReceipt(${i + receiptOffset},this)" aria-label="Copy match receipt">${icon("copy")}</button></div>
+    <button onclick="saveCard(${i + receiptOffset})" aria-label="Download match card">${icon("image-down")}</button><button onclick="copyReceipt(${i + receiptOffset},this)" aria-label="Copy match receipt">${icon("copy")}</button></div>
     <h3>${esc(receipt(m))}</h3>
     ${m.entries.map(({ player, game }) => gameDetails(player, game, true)).join("")}</div>`,
       )
@@ -761,7 +867,7 @@ function manage() {
     )}</select><button class="dark" >Add & sync</button></form>
 <details><summary>Import Riot match files</summary>Enter the Riot ID above and the player’s PUUID below. Choose one or more TFT Match-v1 JSON files.<input id="uuid" placeholder="PUUID"><input type="file" multiple accept=".json" id="files"></details>
 <p id="msg" role="status"></p>${roster.map((p, i) => `<article><strong>${esc(p.id)}</strong><span data-count="${esc(p.id)}">${p.games.length} games</span> <button onclick="sync(${i})">Sync</button><button aria-label="Remove player" onclick="removePlayer(${i})">${icon("trash-2")}</button></article>`).join("")}
-<p>Match history is saved in this browser.</p>
+<p>Public squad matches sync across devices. Imports, extra players and room settings stay in this browser.</p>
 <button class="dark" onclick="toggleDemo()">${sample ? "Show my squad" : "Show demo squad"}</button> <button onclick="share()">Copy squad link</button>`,
   );
   $("form").onsubmit = (e) => {
@@ -785,6 +891,7 @@ function manage() {
             set: 19,
             mid: metadata.match_id,
             time: info.game_datetime,
+            patch: info.game_version?.match(/\b19\.\d+/)?.[0],
             queue: info.queue_id,
           });
       }
@@ -805,7 +912,15 @@ function persist() {
   draw();
   manage();
 }
-function save(id, region, games, source = "Import", rating, archiveTotal) {
+function save(
+  id,
+  region,
+  games,
+  source = "Import",
+  rating,
+  archiveTotal,
+  meta = {},
+) {
   if (!/^[^#]+#[^#]+$/.test(id) || (source === "Import" && !games.length))
     throw Error("Check Riot ID or recent standard games.");
   const old = roster.find((p) => p.id.toLowerCase() === id.toLowerCase());
@@ -814,6 +929,9 @@ function save(id, region, games, source = "Import", rating, archiveTotal) {
       mid,
       time,
       endedAt,
+      patch,
+      before,
+      contested,
       queue,
       placement,
       level,
@@ -838,6 +956,11 @@ function save(id, region, games, source = "Import", rating, archiveTotal) {
       return {
         mid,
         time,
+        patch: typeof patch === "string" ? patch : undefined,
+        before: Number.isFinite(before?.score)
+          ? { score: before.score, label: String(before.label) }
+          : undefined,
+        contested: Array.isArray(contested) ? contested.map(String) : undefined,
         endedAt: Number.isFinite(endedAt) ? endedAt : undefined,
         queue,
         placement,
@@ -856,22 +979,39 @@ function save(id, region, games, source = "Import", rating, archiveTotal) {
         })),
         units: units.map((u) => ({
           tier: Math.min(4, Math.max(1, Number(u.tier) || 1)),
-          items: u.itemNames?.length ?? u.items?.length ?? Number(u.items ?? 0),
+          items: u.itemNames?.length || u.items?.length || Number(u.items ?? 0),
+          itemNames: Array.isArray(u.itemNames)
+            ? u.itemNames.filter((id) => typeof id === "string").slice(0, 4)
+            : undefined,
           character_id: String(u.character_id),
         })),
       };
     },
   );
+  const merged = mergeGames(old?.region === region ? old.games : [], clean);
+  const oldRank =
+    old?.region === region
+      ? merged.findIndex((g) => g.mid === old.ratingMid)
+      : -1;
+  const newRank = merged.findIndex((g) => g.mid === meta.ratingMid);
+  const keepRank =
+    old?.region === region &&
+    (!rating || (oldRank >= 0 && (newRank < 0 || newRank > oldRank)));
   const p = {
     id,
     region,
     source,
-    rating:
-      rating === undefined && old?.region === region ? old.rating : rating,
+    rating: keepRank ? old.rating : rating,
+    ratingMid: keepRank ? old.ratingMid : meta.ratingMid,
+    after: {
+      ...(old?.region === region ? old.after : {}),
+      ...meta.after,
+      ...(rating && meta.ratingMid ? { [meta.ratingMid]: rating } : {}),
+    },
     archiveTotal:
       archiveTotal ?? (old?.region === region ? old.archiveTotal : 0),
     synced: new Date().toISOString(),
-    games: mergeGames(old?.region === region ? old.games : [], clean),
+    games: merged,
   };
   if (old) Object.assign(old, p);
   else roster.push(p);
@@ -930,13 +1070,14 @@ function redrawMatches() {
 async function updatePlayer(id, region) {
   const initial = roster.find((p) => p.id.toLowerCase() === id.toLowerCase());
   const previous = initial?.games;
-  const { source, games, partial, rating, archive } = await fetchGames(
-    id,
-    region,
-  );
+  const data = await fetchGames(id, region);
+  const { source, games, partial, rating, archive } = data;
   const pages = archivePages(
     archive,
-    initial?.region === region ? initial.archiveTotal : 0,
+    Math.max(
+      data.archiveTotal ?? 0,
+      initial?.region === region ? (initial.archiveTotal ?? 0) : 0,
+    ),
   );
   const older = [];
   let missing = false;
@@ -961,10 +1102,18 @@ async function updatePlayer(id, region) {
     id,
     region,
     [...older, ...games],
-    source,
+    source ?? "Archive",
     rating,
-    missing ? undefined : archive?.total,
+    missing
+      ? undefined
+      : Math.max(
+          archive?.total ?? 0,
+          data.archiveTotal ?? 0,
+          initial?.region === region ? (initial.archiveTotal ?? 0) : 0,
+        ),
+    data,
   );
+  if (data.stored === false) return id + " · local copy only";
   if (missing) return id + " · older games pending";
   return stale
     ? id + " · kept newer saved games"
@@ -1033,7 +1182,56 @@ async function share() {
     prompt("Copy squad link", url);
   }
 }
+function showMatch(m) {
+  const entries = m.entries.map(({ player, game }) => {
+    const p = crew.find((x) => x.id === player.id);
+    const detail = stats({ ...p, games: [game] });
+    detail.lp = new Map(ladder(p).map((r) => [r.game.mid, r.delta]));
+    return { player: detail, game: detail.games[0] };
+  });
+  modal(
+    icon("scroll-text") + "Match recap",
+    `<div class="caption">${gameMeta(entries[0].game)}<button class="dark" onclick="saveCard(-1)">${icon("image-down")} Save PNG</button></div>
+    <h3>${esc(receipt(m))}</h3>${entries.map(({ player, game }) => gameDetails(player, game, true)).join("")}`,
+  );
+  modalEntries = { ...m, entries };
+  for (const detail of dialog.querySelectorAll(".game")) detail.open = true;
+}
 Object.assign(window, {
+  openStory: (i) => showMatch(chron.events[i].match),
+  sharedBoard: (i) => {
+    const x = players[a],
+      y = players[b],
+      d = rivalry(x, y).matches[i];
+    showMatch(matchHistory([x, y], true).find((m) => m.mid === d.a.mid));
+  },
+  saveCard: (i) =>
+    downloadRecap(i === -1 ? modalEntries : matches()[i], compName, sample),
+  podiumHistory: (i) =>
+    modal(
+      icon("history") + "Podium history",
+      views.panelHistory(chron.timeline, i, podiumNames),
+    ),
+  moreStories: () => {
+    feedOptions.limit += 10;
+    updateActivity();
+  },
+  storyFilter: (k) => {
+    feedOptions.kind = k;
+    feedOptions.limit = 10;
+    updateActivity();
+  },
+  chartPeriod: (d) => {
+    feedOptions.days = d;
+    updateActivity();
+  },
+  toggleSeries: (i) => {
+    const key = crew[i].id,
+      hidden = feedOptions.hidden;
+    if (hidden.has(key)) hidden.delete(key);
+    else hidden.add(key);
+    updateActivity();
+  },
   go: (i) => {
     page = i;
     draw();
@@ -1050,6 +1248,7 @@ Object.assign(window, {
   },
   profile,
   openRoom,
+  equip,
   goStage,
   showLineup,
   motionToggle: motion.toggle,
@@ -1111,3 +1310,19 @@ syncAll(true);
 window.addEventListener("pageshow", (e) => {
   if (e.persisted && !sample) syncAll(true);
 });
+// Check for new games while the page is visible and after a long absence.
+let lastPoll = Date.now();
+function poll() {
+  if (
+    document.hidden ||
+    sample ||
+    syncing ||
+    dialog.open ||
+    Date.now() - lastPoll < 180000
+  )
+    return;
+  lastPoll = Date.now();
+  syncAll(true);
+}
+setInterval(poll, 30000);
+document.addEventListener("visibilitychange", poll);

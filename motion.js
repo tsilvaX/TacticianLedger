@@ -7,10 +7,16 @@ export function pose(time, index, still = false) {
   const sway = still ? 0 : Math.sin(phase * 0.47);
   const breath = still ? 0 : Math.sin(phase);
   const nod = still ? 0 : Math.sin(phase - 0.32);
+  const gesture = still ? 0 : Math.pow(Math.max(0, Math.cos(phase * 0.41)), 8);
+  const tilt = [-0.8, 0.95, 0.45, -0.65][index] * gesture;
   return [
     [84, 170, 0],
     [84, 170 - breath * 1.1, sway * 0.7],
-    [84 + sway * 1.3, 132 - nod * 1.65, base + nod * 0.55 + sway * 1.1],
+    [
+      84 + sway * 1.1 - tilt * 0.24,
+      132 - nod * 1.3 + gesture * [0.08, 0.18, 0.36, 0.26][index],
+      base + nod * 0.38 + sway * 0.64 + tilt,
+    ],
   ];
 }
 
@@ -44,6 +50,7 @@ export function startMotion(buildSheet) {
     canvas.height = 232 * density;
     canvas.className = "mascot character";
     canvas.dataset.skin = figure.dataset.skin;
+    canvas.dataset.look = figure.dataset.look;
     canvas.setAttribute("aria-hidden", "true");
     draw(
       canvas.getContext("2d"),

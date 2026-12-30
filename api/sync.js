@@ -1,3 +1,4 @@
+import { sharedHistory } from "../archive.js";
 import { publicHistory, chessPage } from "../public-games.js";
 import { squad, mergeGames } from "../stats.js";
 const key = process.env.RIOT_API_KEY || process.env.API_KEY;
@@ -68,6 +69,8 @@ async function riotGames(id, region) {
         mid,
         set: 19,
         time: info.game_datetime,
+        endedAt: info.game_datetime + info.game_length * 1000,
+        patch: info.game_version?.match(/\b19\.\d+/)?.[0],
         queue: info.queue_id,
         ...pick(p),
       });
@@ -76,7 +79,7 @@ async function riotGames(id, region) {
   return games;
 }
 function pick(p) {
-  return Object.fromEntries(
+  const result = Object.fromEntries(
     [
       "placement",
       "gold_left",
@@ -87,6 +90,14 @@ function pick(p) {
       "traits",
     ].map((k) => [k, p[k]]),
   );
+  result.units = p.units.map(({ character_id, tier, itemNames = [] }) => ({
+    character_id,
+    tier,
+    itemNames,
+    items: itemNames.length,
+  }));
+  result.traits = p.traits.map(({ name, num_units }) => ({ name, num_units }));
+  return result;
 }
 
 export async function sync(q) {
@@ -110,6 +121,10 @@ export async function sync(q) {
       return { error: "Older games unavailable." };
     }
   }
+  const result = await readLive(known ?? id, region, known);
+  return known && region === "americas" ? sharedHistory(known, result) : result;
+}
+async function readLive(id, region, known) {
   let riotHistory = [];
   // Never expose a general-purpose Riot proxy in a public deployment.
   if (key && (!process.env.VERCEL || (known && region === "americas"))) {

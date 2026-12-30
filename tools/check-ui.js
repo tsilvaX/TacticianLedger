@@ -118,6 +118,10 @@ try {
   );
   await click(".lamp");
   assert.equal(await p.locator(".lamp").getAttribute("aria-pressed"), "false");
+  await click(".collection summary");
+  await click(".closet button:nth-child(2)");
+  await p.waitForSelector(".resident canvas[data-look=away]");
+  assert.equal(await p.locator(".lamp").getAttribute("aria-pressed"), "false");
   await click(".room-medal");
   assert.equal(await p.locator(".earned:visible").count(), 6);
   await click(".title-archive summary");
@@ -126,7 +130,27 @@ try {
   await p.locator(".earned").last().click();
   await click(".profile-tabs button");
   assert.equal(await p.locator(".room-medal span").innerText(), title);
+  const close = () => p.getByLabel("Close", { exact: true }).click();
+  await close();
+  await click(".pod-history");
+  await click(".history-nav button:nth-child(2)");
+  assert.ok(await p.locator(".history-three").count());
+  await close();
+  await click("nav button:nth-child(4)");
+  await p.selectOption(".feed select", "Results");
+  await click(".activity-row");
+  await p.waitForSelector("dialog .game[open]");
+  const download = p.waitForEvent("download");
+  await click("dialog .dark");
+  assert.match((await download).suggestedFilename(), /\.png$/);
+  await close();
+  await click("nav button:nth-child(3)");
+  await click(".segmented button:nth-child(3)");
+  assert.equal(await p.locator(".records>.card").count(), 9);
   assert.deepEqual(errors, []);
+  console.log(
+    "Wardrobe, podium history, activity, recap download and records passed",
+  );
 } finally {
   await b.close();
 }

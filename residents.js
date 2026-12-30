@@ -40,14 +40,14 @@ export function characterArt() {
   return `<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0"><defs>${images.join("")}${bodies.join("")}</defs></svg>`;
 }
 
-export function mascot(id, portraitOnly = false) {
+export function mascot(id, portraitOnly = false, look = "top") {
   const { index } = resident(id);
   if (portraitOnly)
     return `<svg class="mascot avatar" aria-hidden="true" viewBox="-70 -130 140 140"><use href="#chibi-${index}-head"/></svg>`;
   const rest = svgTransforms(pose(0, index, true));
-  return `<svg class="mascot character" data-skin="${index}" aria-hidden="true" viewBox="0 0 168 232">
+  return `<svg class="mascot character" data-look="${look}" data-skin="${index}" aria-hidden="true" viewBox="0 0 168 232">
   <ellipse cx="84" cy="223" rx="50" ry="7" fill="#171224" opacity=".35"/>
-  ${order.map((name, n) => `<use href="#chibi-${index}-${name}" transform="${rest[n]}"/>`).join("")}</svg>`;
+  ${order.map((name, n) => `<use href="#chibi-${index}-${name === "top" ? look : name}" transform="${rest[n]}"/>`).join("")}</svg>`;
 }
 
 async function load(src) {
@@ -91,6 +91,12 @@ export async function buildSheet() {
     rigs.map((rig) => Promise.all(order.map((name) => texture(rig[name])))),
   );
 
+  const shirts = await Promise.all(
+    rigs.map(async (rig) => ({
+      away: await texture(rig.away),
+      medal: await texture(rig.medal),
+    })),
+  );
   const closed = await Promise.all(rigs.map(({ head }, i) => texture(head, i)));
 
   return function draw(ctx, index, pose, time) {
@@ -113,7 +119,11 @@ export async function buildSheet() {
       ctx.setTransform(c, s, -s, c, x * ratio, y * ratio);
       const part = order[i];
       const bitmap =
-        blinking && part === "head" ? closed[index] : textures[index][i];
+        blinking && part === "head"
+          ? closed[index]
+          : part === "top"
+            ? (shirts[index][ctx.canvas.dataset.look] ?? textures[index][i])
+            : textures[index][i];
       ctx.drawImage(bitmap, ...rigs[index][part].box);
     });
   };

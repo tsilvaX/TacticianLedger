@@ -8,8 +8,15 @@ const clothes = [
   ["#494955", "#292934", "#11111b", "#a78d77", "#584437", "#30303f"],
 ];
 
-function gradients(i) {
-  const [lit, base, dark, jeans, shade, trim] = clothes[i];
+const alternate = [
+  ["#a0e6ea", "#33889e", "#1c4359"],
+  ["#eeabb6", "#ba455f", "#6c2445"],
+  ["#b2d9a7", "#578a71", "#2a5246"],
+  ["#b7ceff", "#557cbc", "#273660"],
+];
+function gradients(i, away) {
+  const [, , , jeans, shade, trim] = clothes[i];
+  const [lit, base, dark] = away ? alternate[i] : clothes[i];
   return `
     <radialGradient id="chest${i}" cx=".41" cy=".56" r=".6">
       <stop stop-color="${lit}"/><stop offset=".55" stop-color="${base}"/>
@@ -122,9 +129,10 @@ function top(i) {
     <ellipse cy="-34" rx="32" ry="18" fill="url(#chin-shadow)"/>`;
 }
 
-export const wardrobe = `<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="640" viewBox="0 0 480 160">
+function sheet(away, medal) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="640" viewBox="0 0 480 160">
   <defs>
-    ${clothes.map((_, i) => gradients(i)).join("")}
+    ${clothes.map((_, i) => gradients(i, away)).join("")}
     <radialGradient id="chin-shadow">
       <stop stop-color="#1b0f22" stop-opacity=".56"/><stop offset="1" stop-color="#1b0f22" stop-opacity="0"/>
     </radialGradient>
@@ -147,9 +155,17 @@ export const wardrobe = `<svg xmlns="http://www.w3.org/2000/svg" width="1920" he
         _,
         i,
       ) => `<g transform="translate(${60 + i * 120} 0)" stroke-linejoin="round">
-      <g transform="translate(0 56)">${top(i)}</g>
+      <g transform="translate(0 56)">${top(i)}${medal ? pin : ""}</g>
       <g transform="translate(0 98)">${trousers(i)}</g>
     </g>`,
     )
     .join("")}
 </svg>`;
+}
+const pin = `<g transform="translate(17 -15) rotate(8)" stroke="#68351c" stroke-width="1">
+<path d="M-5 3L-7 13L0 9L6 13L5 3" fill="#e25440"/>
+<circle r="7" fill="#ee9d34"/><circle r="5" fill="#ffda71" stroke="#fff5a4"/>
+<path d="M0 -5L1 -1L5 0L1 1L0 5L-1 1L-5 0L-1 -1Z" fill="#fffdeb" stroke="none"/></g>`;
+export const wardrobe = sheet(false, false);
+export const awayKit = sheet(true, false);
+export const goldPin = sheet(false, true);

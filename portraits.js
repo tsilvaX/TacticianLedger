@@ -1,4 +1,4 @@
-import { wardrobe } from "./outfits.js";
+import { wardrobe, awayKit, goldPin } from "./outfits.js";
 
 // Each cell has its own transparent margin. Keep the pivot on the joint,
 // independently of the silhouette (especially the hair and the boot toe).
@@ -8,29 +8,35 @@ const heads = [
   [6, 602, 672, 614],
   [700, 601, 537, 600],
 ];
+const cloth = (svg) => ({
+  src: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg),
+  width: 480,
+  height: 160,
+});
 export const artwork = {
   faces: { src: "/faces.webp", width: 1254, height: 1254 },
-  clothes: {
-    src: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(wardrobe),
-    width: 480,
-    height: 160,
-  },
+  clothes: cloth(wardrobe),
+  away: cloth(awayKit),
+  medal: cloth(goldPin),
 };
 
 export const order = ["trousers", "top", "head"];
 export const rigs = heads.map((head, i) => {
   const w = Math.round((132 * head[2]) / head[3]);
+  const shirt = (source) => ({
+    source,
+    rect: [i * 120, 0, 120, 80],
+    box: [-60, -56, 120, 80],
+  });
   return {
     trousers: {
       source: "clothes",
       rect: [i * 120, 80, 120, 80],
       box: [-60, -18, 120, 80],
     },
-    top: {
-      source: "clothes",
-      rect: [i * 120, 0, 120, 80],
-      box: [-60, -56, 120, 80],
-    },
+    top: shirt("clothes"),
+    away: shirt("away"),
+    medal: shirt("medal"),
     head: { source: "faces", rect: head, box: [-w / 2, -126, w, 132] },
   };
 });

@@ -37,8 +37,22 @@ export function mergeGames(...histories) {
         "total_damage_to_players",
         "players_eliminated",
         "endedAt",
+        "before",
+        "patch",
+        "contested",
       ]) {
         if (merged[key] == null && old[key] != null) merged[key] = old[key];
+      }
+      if (old.units?.length) {
+        const oldUnits = new Map(old.units.map((u) => [u.character_id, u]));
+        merged.units = (game.units?.length ? game.units : old.units).map(
+          (unit) => {
+            const prior = oldUnits.get(unit.character_id);
+            return !unit.itemNames?.length && prior?.itemNames?.length
+              ? { ...unit, items: prior.items, itemNames: prior.itemNames }
+              : unit;
+          },
+        );
       }
       if (!game.traits?.length && old.traits?.length)
         merged.traits = old.traits;
@@ -196,7 +210,10 @@ export const awards = [
   ],
 ];
 export function stats(p) {
-  const games = p.games.map(board);
+  return scoredStats({ ...p, games: p.games.map(board) });
+}
+export function scoredStats(p) {
+  const games = p.games;
   const n = games.length;
   const mean = (fn) => {
     const values = games.map(fn);
@@ -373,6 +390,9 @@ export function standings(roster) {
   const recent = roster.map((p, index) =>
     stats({ ...p, index, games: p.games.slice(0, 20) }),
   );
+  return podiumGroups(recent);
+}
+export function podiumGroups(recent) {
   const podium = (eligible, score, label) =>
     recent
       .filter(eligible)
