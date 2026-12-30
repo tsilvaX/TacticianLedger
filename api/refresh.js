@@ -11,6 +11,6 @@ export default async function refresh(req, res) {
   const results = await Promise.allSettled(
     squad.map((id) => sync(new URLSearchParams({ id, region: "americas" }))),
   );
-  const saved = results.filter((r) => r.value?.stored).length;
+  const saved = results.filter((r) => r.value?.stored && r.value.source).length;
   res.status(saved === squad.length ? 200 : 503).json({ saved });
 }

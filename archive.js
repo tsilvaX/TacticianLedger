@@ -1,4 +1,4 @@
-import { get, put } from "@vercel/blob";
+import { get, head, put, BlobPreconditionFailedError } from "@vercel/blob";
 import { mergeGames, archivePages, squad } from "./stats.js";
 import { chessPage } from "./public-games.js";
 import seed from "./snapshot.json" with { type: "json" };
@@ -18,6 +18,8 @@ export function combine(saved, fresh) {
   // Keep observations tied to the corresponding ranked game, including
   // promotions. Never distribute an LP change across unobserved games.
   const after = { ...saved.after, ...fresh.after };
+  if (saved.rating && saved.ratingMid) after[saved.ratingMid] = saved.rating;
+  if (fresh.rating && fresh.ratingMid) after[fresh.ratingMid] = fresh.rating;
   if (rating && ratingMid) after[ratingMid] = rating;
   return {
     games,
@@ -28,8 +30,8 @@ export function combine(saved, fresh) {
   };
 }
 
-async function read(path) {
-  const file = await get(path, { access: "private", useCache: false });
+async function read(path, store) {
+  const file = await store.get(path, { access: "private", useCache: false });
   if (!file) return {};
   return {
     saved: await new Response(file.stream).json(),
@@ -46,10 +48,17 @@ export async function sharedHistory(id, live) {
     ratingMid: seed.ratingMids?.[id],
     archiveTotal: seed.archives[id],
   };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let fallback = live;
+  return updateArchive(path, id, baseline, live, { get, head, put });
+}
+
+// The download endpoint can return an HTTP-formatted ETag. Use the metadata
+// API's version for conditional writes, and only pay for it when data changes.
+export async function updateArchive(path, id, baseline, live, store) {
+  let fallback = live;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let phase = "read";
     try {
-      const { saved, etag } = await read(path);
+      const { saved, etag } = await read(path, store);
       const prior = saved ? combine(baseline, saved) : baseline;
       if (live.error)
         return prior.games.length
@@ -81,22 +90,44 @@ export async function sharedHistory(id, live) {
       fallback = { ...live, ...state };
       const content = JSON.stringify(state);
       if (!saved || content !== JSON.stringify(saved)) {
-        await put(path, content, {
+        let version;
+        if (saved) {
+          phase = "version";
+          version = (await store.head(path)).etag;
+          if (!version) throw new Error("Missing storage version");
+          if (etag !== version) {
+            // Even if the transport omits or transforms the tag, a second
+            // origin read after head() ties the content to the write guard.
+            const check = await read(path, store);
+            if (JSON.stringify(check.saved) !== JSON.stringify(saved)) continue;
+          }
+        }
+        phase = "write";
+        await store.put(path, content, {
           access: "private",
           addRandomSuffix: false,
           contentType: "application/json",
-          ...(etag ? { ifMatch: etag, allowOverwrite: true } : {}),
+          ...(version ? { ifMatch: version, allowOverwrite: true } : {}),
         });
       }
       return { ...live, ...state, stored: true };
     } catch (err) {
       if (
-        !attempt &&
-        /precondition|already exists/i.test(err.name + " " + err.message)
+        attempt < 2 &&
+        (err instanceof BlobPreconditionFailedError ||
+          /precondition|already exists/i.test(err.message))
       )
         continue;
-      console.warn("Shared history unavailable", err.name);
+      console.warn(
+        "Shared history unavailable",
+        phase,
+        err.constructor?.name,
+        /precondition/i.test(err.message)
+          ? "version mismatch"
+          : "operation failed",
+      );
       return { ...fallback, stored: false };
     }
   }
+  return { ...fallback, stored: false };
 }
