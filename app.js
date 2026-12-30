@@ -9,7 +9,9 @@ import {
   signed,
 } from "./league.js";
 import { makeViews, crest } from "./social.js";
-import { downloadRecap } from "./recap.js";
+import { sessions, recap, findSession, linkable } from "./sessions.js";
+import { sessionViews } from "./session-view.js";
+import { downloadRecap, downloadSession } from "./recap.js";
 import { readRoster, storeRoster } from "./storage.js";
 import { startMotion } from "./motion.js";
 import { mascot, resident, characterArt, buildSheet } from "./residents.js";
@@ -75,6 +77,12 @@ storeRoster(roster);
 localStorage.rosterVersion = "1";
 const pins = migratePins(JSON.parse(localStorage.titles || "{}"));
 localStorage.titles = JSON.stringify(pins);
+const urlParams = new URLSearchParams(location.search);
+const publicMid = (value) => (/^NA1_\d+$/.test(value) ? value : null);
+let sessionId = publicMid(urlParams.get("session")),
+  groupList,
+  currentSession;
+const requestedMatch = publicMid(urlParams.get("match"));
 let syncing = false,
   syncStatus = "",
   openProfile = null,
@@ -83,7 +91,7 @@ let syncing = false,
   sample = false,
   titleView = "Exclusive",
   receiptOffset = 0,
-  page = 0,
+  page = sessionId || urlParams.get("session") === "latest" ? 4 : 0,
   count = 20,
   queue = 0,
   sort = "avg",
@@ -199,7 +207,8 @@ const fmt = (p, i) =>
     : i >= 10 || [0, 3, 6, 8, 9].includes(i)
       ? Math.round(p.values[i] * 100) + "%"
       : Number(p.values[i].toFixed(2));
-const tabs = ["Leaderboard", "Head to head", "Awards", "Activity"];
+const tabs = ["Leaderboard", "Head to head", "Awards", "Activity", "Sessions"];
+const navIcons = ["trophy", "swords", "award", "activity", "calendar-days"];
 const options = (arr, current) =>
   arr
     .map(
@@ -214,6 +223,15 @@ const options = (arr, current) =>
     )
     .join("");
 const views = makeViews({ esc, avatar, icon, name, dateLabel, chip });
+const sessionUI = sessionViews({
+  avatar,
+  name,
+  esc,
+  icon,
+  chip,
+  compName,
+  dateLabel,
+});
 function showActivity() {
   return views.activity(crew, chron.events, feedOptions, page === 0);
 }
@@ -244,6 +262,7 @@ function draw() {
     historyKey.length !== crew.length ||
     crew.some((p, i) => historyKey[i] !== p.games)
   ) {
+    groupList = sessions(crew);
     chron = chronicle(crew);
     historyKey = crew.map((p) => p.games);
   }
@@ -270,18 +289,40 @@ function draw() {
       (t, i) =>
         '<button class="' +
         (page === i ? "active" : "") +
-        '" onclick="go(' +
+        '" ' +
+        (page === i ? 'aria-current="page" ' : "") +
+        'onclick="go(' +
         i +
         ')">' +
-        icon(["trophy", "swords", "award", "activity"][i]) +
+        icon(navIcons[i]) +
+        "<span>" +
         t +
+        "</span>" +
+        (i < 2
+          ? '<span class="short-tab">' + ["Ranks", "VS"][i] + "</span>"
+          : "") +
         "</button>",
     )
     .join("");
+  if (page === 4) {
+    const group = findSession(groupList, sessionId);
+    currentSession = group ? recap(group) : null;
+    $("main").innerHTML = sessionUI.page(
+      groupList,
+      currentSession,
+      rooms,
+      sample,
+      syncing,
+    );
+    renderSync();
+    icons();
+    motion.mount();
+    return;
+  }
   $("main").innerHTML =
     `<section class="${page === 0 ? "home" : ""}"><div><label><b></b>${sample ? "Demo · " : ""}Set 19 &nbsp; / &nbsp; ${crew.length} players</label>${page === 0 && (sample || roster.length) ? `<div class="lineup-launch"><button onclick="showLineup()">${icon("users")}Lineup</button>${playControl()}</div>` : ""}<h1>${["Squad standings", "Rivalries", "Hall of fame", "Activity"][page]}<em>.</em></h1></div>${hero()}</section>
 ${page === 0 ? podiums() : ""}
-<article class="${page === 3 ? "feed-head" : ""}"><h2>${icon(["trophy", "swords", "award", "activity"][page])}${tabs[page]}</h2><select aria-label="Queue" id="queue">${options(
+<article class="${page === 3 ? "feed-head" : ""}"><h2>${icon(navIcons[page])}${tabs[page]}</h2><select aria-label="Queue" id="queue">${options(
       [
         [0, "All queues"],
         [1100, "Ranked"],
@@ -334,7 +375,11 @@ ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
       : !players.length && page !== 0
         ? "No matches in this selection."
         : page === 0
-          ? table() + '<div id="activity">' + showActivity() + "</div>"
+          ? table() +
+            sessionUI.peek(groupList[0]) +
+            '<div id="activity">' +
+            showActivity() +
+            "</div>"
           : page === 1
             ? compare()
             : awardsView();
@@ -394,15 +439,16 @@ function renderSync() {
   const bar = $("#syncBar");
   if (!bar) return;
   const latest = Math.max(
-    ...players.map((p) => p.games[0].endedAt || p.games[0].time),
+    ...crew.map((p) => p.games[0]?.endedAt || p.games[0]?.time || -Infinity),
   );
   const note = [
     Number.isFinite(latest) ? "Latest game " + dateLabel(latest) : "",
     syncing ? "Checking matches…" : syncStatus,
   ]
     .filter(Boolean)
-    .join(" · ");
-  bar.innerHTML = `<span>${esc(note)}</span><button class="refresh" onclick="syncAll()" ${syncing ? "disabled" : ""}>${icon("refresh-cw")}${syncing ? "Refreshing…" : "Refresh"}</button>`;
+    .map((s) => "<span>" + esc(s) + "</span>")
+    .join("");
+  bar.innerHTML = `<span class="sync-times">${note}</span><button class="refresh" onclick="syncAll()" ${syncing ? "disabled" : ""}>${icon("refresh-cw")}${syncing ? "Refreshing…" : "Refresh"}</button>`;
 }
 function awardsView() {
   const exclusive = titleView === "Exclusive";
@@ -767,9 +813,7 @@ function challenge(i) {
   dialog.close();
   b = i === a ? b : a;
   a = i;
-  page = 1;
-  draw();
-  window.scrollTo(0, 0);
+  routePage(1);
 }
 function matches() {
   if (page === 1)
@@ -808,6 +852,7 @@ function showReceipts() {
           m,
           i,
         ) => `<div class="card slip"><div class="caption">${gameMeta(m.entries[0].game)}
+    <button onclick="openReceipt(${i + receiptOffset})" aria-label="Open match recap">${icon("expand")}</button>
     <button onclick="saveCard(${i + receiptOffset})" aria-label="Download match card">${icon("image-down")}</button><button onclick="copyReceipt(${i + receiptOffset},this)" aria-label="Copy match receipt">${icon("copy")}</button></div>
     <h3>${esc(receipt(m))}</h3>
     ${m.entries.map(({ player, game }) => gameDetails(player, game, true)).join("")}</div>`,
@@ -1182,7 +1227,52 @@ async function share() {
     prompt("Copy squad link", url);
   }
 }
-function showMatch(m) {
+function routePage(i) {
+  page = i;
+  sessionId = null;
+  const url = new URL(location.href);
+  if (i === 4 && !sample) url.searchParams.set("session", "latest");
+  else url.searchParams.delete("session");
+  url.searchParams.delete("match");
+  history.replaceState(null, "", url);
+  draw();
+  window.scrollTo(0, 0);
+}
+function pickSession(index) {
+  const group = groupList[index];
+  if (!group) return;
+  sessionId = group.id;
+  const url = new URL(location.href);
+  if (!sample && group.rounds.every(linkable) && publicMid(group.id))
+    url.searchParams.set("session", group.id);
+  else url.searchParams.delete("session");
+  history.replaceState(null, "", url);
+  draw();
+}
+async function copyGameLink(kind, button) {
+  const url = new URL("/", location.origin);
+  const mid = kind === "session" ? currentSession.id : modalEntries.mid;
+  if (!publicMid(mid)) return;
+  url.searchParams.set(kind, mid);
+  try {
+    await navigator.clipboard.writeText(url.href);
+    const old = button.innerHTML;
+    button.disabled = true;
+    button.innerHTML = icon("check") + "Copied";
+    icons();
+    setTimeout(() => {
+      button.innerHTML = old;
+      button.disabled = false;
+    }, 1600);
+  } catch {
+    prompt("Copy link", url.href);
+  }
+}
+function openRound(i) {
+  if (currentSession?.rounds[i]) showMatch(currentSession.rounds[i], i);
+}
+function showMatch(m, round = null) {
+  if (!m) return;
   const entries = m.entries.map(({ player, game }) => {
     const p = crew.find((x) => x.id === player.id);
     const detail = stats({ ...p, games: [game] });
@@ -1191,13 +1281,21 @@ function showMatch(m) {
   });
   modal(
     icon("scroll-text") + "Match recap",
-    `<div class="caption">${gameMeta(entries[0].game)}<button class="dark" onclick="saveCard(-1)">${icon("image-down")} Save PNG</button></div>
+    `${round === null ? "" : `<div class="round-nav"><button aria-label="Previous game" onclick="openRound(${round - 1})" ${!round ? "disabled" : ""}>${icon("chevron-left")}</button>Game ${round + 1} / ${currentSession.rounds.length}<button aria-label="Next game" onclick="openRound(${round + 1})" ${round === currentSession.rounds.length - 1 ? "disabled" : ""}>${icon("chevron-right")}</button></div>`}
+    <div class="caption recap-actions"><span>${gameMeta(entries[0].game)}</span>
+    ${!sample && linkable(m) ? `<button onclick="copyGameLink('match',this)">${icon("link")} Copy link</button>` : ""}
+    <button class="dark" onclick="saveCard(-1)">${icon("image-down")} Save PNG</button></div>
     <h3>${esc(receipt(m))}</h3>${entries.map(({ player, game }) => gameDetails(player, game, true)).join("")}`,
   );
   modalEntries = { ...m, entries };
   for (const detail of dialog.querySelectorAll(".game")) detail.open = true;
 }
 Object.assign(window, {
+  openReceipt: (i) => showMatch(matches()[i]),
+  copyGameLink,
+  openRound,
+  pickSession,
+  saveSession: () => downloadSession(currentSession, sample),
   openStory: (i) => showMatch(chron.events[i].match),
   sharedBoard: (i) => {
     const x = players[a],
@@ -1232,10 +1330,7 @@ Object.assign(window, {
     else hidden.add(key);
     updateActivity();
   },
-  go: (i) => {
-    page = i;
-    draw();
-  },
+  go: routePage,
   order: (k) => {
     direction = sort === k ? -direction : k === "avg" ? 1 : -1;
     sort = k;
@@ -1275,7 +1370,7 @@ Object.assign(window, {
   toggleDemo: () => {
     sample = !sample;
     dialog.close();
-    draw();
+    routePage(page);
   },
 });
 draw();
@@ -1306,7 +1401,19 @@ if (location.hash)
     history.replaceState(null, "", "/");
   } catch {}
 // Show saved results immediately and check for new games on every visit.
-syncAll(true);
+syncAll(true).then(() => {
+  if (!requestedMatch || dialog.open || sample || page !== 0) return;
+  const m = matchHistory(crew).find((m) => m.mid === requestedMatch);
+  if (m) showMatch(m);
+  else
+    modal(
+      "Match unavailable",
+      "<p>This match is missing from your squad’s saved history.</p>",
+    );
+  dialog.addEventListener("close", () => history.replaceState(null, "", "/"), {
+    once: true,
+  });
+});
 window.addEventListener("pageshow", (e) => {
   if (e.persisted && !sample) syncAll(true);
 });

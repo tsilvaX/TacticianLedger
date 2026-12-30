@@ -246,6 +246,7 @@ export function versus(a, b) {
   ];
 }
 export function demo() {
+  const end = Date.now();
   return squad.map((id, i) => ({
     id,
     rating: [
@@ -262,6 +263,8 @@ export function demo() {
         1;
       return {
         mid: "Game " + (20 - j),
+        time: end - (j + 1) * 40 * 60000,
+        endedAt: end - (j * 40 + 5) * 60000,
         set: 19,
         queue: j % 4 ? 1100 : 1090,
         placement: r,

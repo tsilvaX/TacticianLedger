@@ -1,0 +1,132 @@
+import { sessionDate, sessionTime, gameCount, linkable } from "./sessions.js";
+import { signed } from "./league.js";
+import { mascot, resident } from "./residents.js";
+
+export function sessionViews({
+  avatar,
+  name,
+  esc,
+  icon,
+  chip,
+  compName,
+  dateLabel,
+}) {
+  const date = (s) => (s.start ? dateLabel(s.start) : sessionDate(s));
+  const faces = (s) =>
+    `<span class="stacked-faces">${s.scores
+      .slice(0, 4)
+      .map((row) => avatar(row.player))
+      .join("")}</span>`;
+  function peek(s) {
+    if (!s) return "";
+    return `<button class="last-session" onclick="go(4)">
+      ${faces(s)}<span><strong>Last squad session</strong><sub>${date(s)} · ${gameCount(s.rounds.length)}</sub></span>
+      <span class="session-tease">${s.wins} ${s.wins === 1 ? "win" : "wins"} ${icon("chevron-right")}</span>
+    </button>`;
+  }
+
+  function heroes(s, rooms) {
+    const cast = s.scores.slice(0, 4).map((r) => r.player);
+    if (cast.length >= 3) [cast[0], cast[1]] = [cast[1], cast[0]];
+    return `<div class="session-cast" style="--n:${cast.length}">
+      ${cast.map((p) => `<button onclick="openRoom(${p.index})" aria-label="Visit ${esc(p.id)} room" style="--cast-color:${resident(p.id).color}">${mascot(p.id, false, rooms[p.index].look)}</button>`).join("")}
+    </div>`;
+  }
+
+  function scoreboard(s) {
+    return `<div class="session-board panel">
+      <h2>${icon("list-ordered")}Standings</h2>
+      <div class="score-grid score-header"><span>Player</span><span>Avg.</span><span>Top 4</span><span>Wins</span><span>LP</span></div>
+      ${s.scores
+        .map(
+          ({
+            player: p,
+            games,
+            avg,
+            top,
+            wins,
+            lp,
+            ranked,
+            places,
+          }) => `<div class="score-block">
+        <button class="score-grid" onclick="openRoom(${p.index})">
+          <span class="score-person">${avatar(p)}<span>${name(p)}<sub>${gameCount(games)}</sub></span></span>
+          <strong>${avg.toFixed(2)}</strong><span>${top}/${games}</span><span>${wins}</span>
+          <strong class="${lp > 0 ? "up" : lp < 0 ? "down" : ""}" title="${lp === null && ranked ? "Incomplete rank history" : ranked + " ranked"}">${lp === null ? "—" : signed(lp)}</strong>
+        </button>
+        <div class="score-run">${places
+          .map((place, i) =>
+            place
+              ? `<button aria-label="${name(p)}, game ${i + 1}, placed ${place}" title="Game ${i + 1}" onclick="openRound(${i})">${chip(place)}</button>`
+              : '<span class="place absent" title="Did not play">–</span>',
+          )
+          .join("")}</div>
+      </div>`,
+        )
+        .join("")}
+      <sub class="run-hint">Oldest to newest · Select a placement to see the board</sub>
+    </div>`;
+  }
+
+  function highlights(s) {
+    return `<div class="session-notes panel"><h2>${icon("zap")}Highlights</h2>
+      ${s.moments
+        .map(
+          (m) => `<button onclick="openRound(${m.i})">
+        <span class="moment-icon">${icon(m.icon)}</span>
+        <span><strong>${m.title}</strong><sub>${esc(m.text)}</sub></span>
+        <span class="round-reference">G${m.i + 1} ${icon("chevron-right")}</span>
+      </button>`,
+        )
+        .join("")}
+    </div>`;
+  }
+
+  function gameLog(s) {
+    return `<div class="session-log"><h2>${icon("history")}Shared games</h2>
+      <div class="round-list">${s.rounds
+        .map(
+          (m, i) => `<button class="session-game" onclick="openRound(${i})">
+        <span class="round-head"><strong>Game ${i + 1}</strong> ${m.time ? dateLabel(m.time) : ""} ${icon("chevron-right")}</span>
+        ${m.entries
+          .map(({ game: g, player: p }) => {
+            const delta = p.lp.get(g.mid);
+            return `<span class="round-person">${chip(g.placement)}${avatar(p)}
+            <span>${name(p)}<sub>${esc(compName(g))}</sub></span>
+            ${delta == null ? "" : `<strong class="${delta >= 0 ? "up" : "down"}">${signed(delta)} LP</strong>`}
+          </span>`;
+          })
+          .join("")}</button>`,
+        )
+        .join("")}</div>
+    </div>`;
+  }
+
+  function page(groups, s, rooms, sample, syncing) {
+    if (!s)
+      return `<section><h1>Squad sessions<em>.</em></h1></section><div id="syncBar" class="sources" role="status"></div><p>${syncing ? "Checking shared games…" : groups.length ? "This session is missing from your squad’s history." : "Sessions appear when two or more players share a lobby."}</p>${groups.length ? '<button class="more" onclick="pickSession(0)">Latest session</button>' : ""}`;
+    const index = groups.findIndex((g) => g.id === s.id);
+    return `<div class="session-actions">
+      <button class="session-nav" aria-label="Older session" onclick="pickSession(${index + 1})" ${index === groups.length - 1 ? "disabled" : ""}>${icon("chevron-left")}</button>
+      <select aria-label="Choose session" onchange="pickSession(+this.value)">${groups.map((g, j) => `<option value="${j}" ${j === index ? "selected" : ""}>${j === 0 ? "Latest · " : ""}${date(g)} · ${gameCount(g.rounds.length)}</option>`).join("")}</select>
+      <button class="session-nav" aria-label="Newer session" onclick="pickSession(${index - 1})" ${index === 0 ? "disabled" : ""}>${icon("chevron-right")}</button>
+      <div class="session-share">
+        ${!sample && s.rounds.every(linkable) ? `<button class="session-nav" onclick="copyGameLink('session',this)">${icon("link")}Copy link</button>` : ""}
+        <button class="dark" onclick="saveSession()">${icon("image-down")}Save PNG</button>
+      </div>
+    </div>
+    <section class="session-hero">
+      <div class="session-info"><label><b></b>${sample ? "Demo · " : ""}Squad session</label>
+        <h1>${sessionDate(s)}<em>.</em></h1>
+        <span>${sessionTime(s)}</span>
+        <div class="session-facts"><span>${icon("users")}${s.scores.length} players</span><span>${icon("layers")}${gameCount(s.rounds.length)}</span><span>${icon("trophy")}${s.wins} ${s.wins === 1 ? "win" : "wins"}</span></div>
+      </div>
+      ${heroes(s, rooms)}
+    </section>
+    ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
+    <div class="session-layout">${scoreboard(s)}${highlights(s)}</div>
+    ${gameLog(s)}
+    <div class="session-explain">Shared lobbies within 90 minutes of the previous game with a returning player. Only ranked games count toward LP.</div>`;
+  }
+  return { peek, page };
+}

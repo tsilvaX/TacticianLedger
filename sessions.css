@@ -1,0 +1,670 @@
+nav .short-tab {
+  display: none;
+}
+.last-session,
+.session-actions,
+.session-share,
+.session-facts,
+.session-facts > span,
+.session-tease,
+.score-person,
+.score-run,
+.session-notes button,
+.round-head,
+.round-person,
+.round-nav,
+.round-reference,
+.stacked-faces {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.last-session {
+  margin-top: 17px;
+  width: 100%;
+  padding: 14px 24px;
+  border-radius: 18px;
+  border: var(--line);
+  text-align: left;
+  gap: 18px;
+  background: linear-gradient(108deg, #31294a, #211f32);
+  font-size: 17px;
+}
+.last-session sub {
+  font-size: 13px;
+  margin-top: 3px;
+}
+.stacked-faces {
+  gap: 0;
+  padding-left: 10px;
+}
+.last-session .face {
+  width: 44px;
+  height: 44px;
+  margin-left: -10px;
+}
+.session-tease {
+  margin-left: auto;
+  font-size: 16px;
+  color: #ffdc8c;
+}
+.session-actions {
+  margin: 24px 0 18px;
+}
+.session-actions select {
+  max-width: 100%;
+  min-width: 0;
+}
+.session-share {
+  margin-left: auto;
+}
+.session-nav,
+.round-nav button,
+dialog .recap-actions button:not(.dark) {
+  padding: 11px;
+  background: var(--surface);
+  border-radius: 11px;
+  border: var(--line);
+}
+.session-nav:disabled,
+.round-nav button:disabled {
+  cursor: default;
+  opacity: 0.36;
+}
+.session-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 4%;
+  margin: 0 0 12px;
+  background:
+    radial-gradient(circle, #ece2ff33 1px, transparent 1.4px) 0 0/15px 15px,
+    radial-gradient(ellipse at 75% 82%, #7f57aa, #43336b 39%, transparent 69%),
+    linear-gradient(120deg, #241d36, #332650);
+}
+.session-info {
+  padding: 15px 0;
+  min-width: 0;
+}
+.session-info h1 {
+  font-size: clamp(36px, 4.6vw, 74px);
+  margin: 16px 0 8px;
+  letter-spacing: -0.04em;
+}
+.session-info > span {
+  color: #e1d5ff;
+  font: 600 16px DM;
+}
+.session-facts {
+  gap: 22px;
+  margin-top: 24px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.session-facts > span {
+  gap: 7px;
+}
+.session-facts svg {
+  color: #c7b6ff;
+}
+.session-facts > span:last-child svg {
+  color: #ffe08f;
+}
+.session-cast {
+  display: flex;
+  justify-content: center;
+  align-items: end;
+  isolation: isolate;
+  width: 48%;
+  height: clamp(180px, 17vw, 258px);
+  padding-bottom: 8px;
+}
+.session-cast:before,
+.session-cast:after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 3%;
+  right: 3%;
+  bottom: -1%;
+  height: 22%;
+  border-radius: 50%;
+  background: linear-gradient(0deg, #53437b, #312451);
+  border: 2px solid #bfa0fb;
+  box-shadow:
+    0 7px #27213e,
+    0 10px #9571c8,
+    0 18px 24px #120e26aa;
+}
+.session-cast:after {
+  bottom: 4%;
+  height: 12%;
+  left: 9%;
+  right: 9%;
+  background: none;
+  border-color: #af94db82;
+  box-shadow: none;
+}
+.session-cast button {
+  width: min(36%, calc(100% / var(--n)));
+  height: 94%;
+  margin: 0 -0.4%;
+  justify-content: center;
+  align-items: end;
+  position: relative;
+  transition: filter 0.18s;
+}
+.session-cast button:nth-child(2) {
+  height: 102%;
+  bottom: -4%;
+  z-index: 1;
+}
+.session-cast button:hover {
+  filter: drop-shadow(0 0 12px var(--cast-color));
+}
+.session-cast .character {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.session-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 20px;
+  margin: 16px 0 28px;
+  align-items: start;
+}
+.session-layout .panel {
+  padding: 23px;
+}
+.session-layout h2,
+.session-log h2 {
+  font-size: 26px;
+  margin: 0 0 16px;
+}
+.session-layout h2 svg,
+.session-log h2 svg {
+  width: 24px;
+  height: 24px;
+  color: var(--lavender);
+}
+.session-board {
+  background: linear-gradient(135deg, #26243a, #1d1d2a 65%);
+}
+.score-grid {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 2.45fr repeat(4, 1fr);
+  width: 100%;
+  text-align: center;
+  gap: 5px;
+  font: 650 17px DM;
+}
+.score-header {
+  font: 800 12px DM;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #cbc7de;
+}
+.score-header > span:first-child {
+  text-align: left;
+}
+.score-grid strong {
+  font: 800 21px BG;
+}
+.score-person {
+  min-width: 0;
+  text-align: left;
+  font-size: 16px;
+  font-weight: 750;
+}
+.score-person > span:last-child,
+.session-notes button > span:nth-child(2),
+.round-person > span:nth-child(3) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.score-person sub,
+.round-person sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+.score-block {
+  border-top: var(--divider);
+  margin-top: 11px;
+  padding: 14px 0 3px;
+}
+.score-run {
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 10px 0 0 57px;
+}
+.score-run .place {
+  width: 32px;
+  height: 30px;
+  font-size: 14px;
+}
+.score-run button:hover .place {
+  outline: 2px solid var(--lavender);
+}
+.score-run .absent {
+  border: 1px dashed #514d69;
+  background: transparent;
+  color: #9994aa;
+}
+.score-person .face {
+  width: 47px;
+  height: 47px;
+}
+.run-hint {
+  display: block;
+  margin-top: 16px;
+  font-size: 12px;
+}
+.session-notes {
+  background: linear-gradient(135deg, #302745, #1d1c2b 75%);
+}
+.session-notes h2 svg {
+  color: #ffda82;
+}
+.session-notes button {
+  width: 100%;
+  text-align: left;
+  padding: 20px 0;
+  border-top: var(--divider);
+  gap: 14px;
+}
+.session-notes button:last-child {
+  padding-bottom: 6px;
+}
+.session-notes strong {
+  font: 800 20px BG;
+  letter-spacing: -0.02em;
+}
+.session-notes sub {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.4;
+  font-size: 14px;
+}
+.round-reference {
+  flex: none;
+  margin-left: auto;
+  color: #bfb5d8;
+  gap: 6px;
+}
+.moment-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  background: #ffc35420;
+  color: #ffdb82;
+  border-radius: 14px;
+}
+.session-notes button:nth-of-type(2) .moment-icon {
+  background: #ff698025;
+  color: #ff9cba;
+}
+.session-notes button:nth-of-type(3) .moment-icon {
+  background: #63ebc527;
+  color: #8df3da;
+}
+.session-log {
+  margin-top: 24px;
+}
+.round-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+}
+.session-game {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  background: var(--surface);
+  border: var(--line);
+  border-radius: 18px;
+  padding: 18px 21px;
+  gap: 14px;
+}
+.session-game:hover,
+.last-session:hover {
+  border-color: var(--lavender);
+}
+.round-head {
+  justify-content: space-between;
+  border-bottom: var(--divider);
+  padding-bottom: 12px;
+  color: #c2bbd6;
+  font-size: 13px;
+}
+.round-head strong {
+  margin-right: auto;
+  font: 800 20px BG;
+  color: white;
+}
+.round-person {
+  font-size: 16px;
+}
+.round-person .face {
+  width: 40px;
+  height: 40px;
+}
+.round-person strong {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.round-person .place {
+  width: 32px;
+  height: 36px;
+  flex: none;
+}
+.session-explain {
+  margin: 20px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.round-nav {
+  width: 100%;
+  justify-content: space-between;
+  border: var(--divider);
+  border-radius: 14px;
+  padding: 4px;
+  margin-bottom: 12px;
+  background: #171622;
+  font-weight: 700;
+}
+.round-nav button {
+  padding: 7px;
+}
+.recap-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.recap-actions span {
+  margin-right: auto;
+}
+@media (max-width: 1220px) and (min-width: 1001px) {
+  nav {
+    gap: 2px;
+  }
+  nav button {
+    padding: 9px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 1100px) {
+  .session-layout {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 14px;
+  }
+  .session-layout .panel {
+    padding: 17px;
+  }
+  .score-person {
+    font-size: 14px;
+  }
+  .score-person .face {
+    width: 40px;
+    height: 40px;
+  }
+  .score-run {
+    margin-left: 50px;
+  }
+  .session-notes button {
+    gap: 10px;
+  }
+  .session-notes strong {
+    font-size: 18px;
+  }
+  .session-notes sub {
+    font-size: 13px;
+  }
+  .round-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .session-layout {
+    grid-template-columns: 1fr;
+  }
+  .session-cast {
+    width: 46%;
+  }
+  .session-info h1 {
+    font-size: 4.65vw;
+  }
+  .session-facts {
+    gap: 12px;
+    font-size: 14px;
+  }
+  .session-actions {
+    gap: 6px;
+  }
+  .session-nav {
+    padding: 9px;
+  }
+  .session-share {
+    gap: 5px;
+  }
+  .session-actions select {
+    font-size: 13px;
+  }
+}
+@media (max-width: 700px) {
+  nav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 2px;
+  }
+  nav span:has(+ .short-tab) {
+    display: none;
+  }
+  nav .short-tab {
+    display: block;
+  }
+  nav button {
+    flex-direction: column;
+    padding: 5px 0;
+    font-size: 12px;
+    gap: 4px;
+  }
+  header nav svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+  }
+  .sources > span {
+    line-height: 1.45;
+    text-wrap: balance;
+  }
+  .session-actions {
+    flex-wrap: wrap;
+    margin-top: 15px;
+    gap: 8px;
+  }
+  .session-actions select {
+    flex: 1;
+    font-size: 13px;
+  }
+  .session-share {
+    width: 100%;
+    gap: 8px;
+  }
+  .session-share button {
+    flex: 1;
+    justify-content: center;
+  }
+  .session-hero {
+    flex-direction: column;
+    text-align: center;
+    padding: 17px;
+    gap: 7px;
+  }
+  .session-info {
+    padding: 0;
+    width: 100%;
+  }
+  .session-info label {
+    margin: auto;
+    font-size: 10px;
+    padding: 5px 10px;
+  }
+  .session-info h1 {
+    max-width: none;
+    font-size: clamp(23px, 7.7vw, 40px);
+    margin: 10px 0 5px;
+  }
+  .session-info > span {
+    font-size: 13px;
+  }
+  .session-facts {
+    margin-top: 9px;
+    justify-content: center;
+    font-size: 13px;
+  }
+  .session-facts svg {
+    width: 15px;
+  }
+  .session-cast {
+    width: 100%;
+    max-width: 430px;
+    height: clamp(135px, 38vw, 166px);
+    padding-bottom: 6px;
+  }
+  .round-list {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .session-board .score-grid {
+    grid-template-columns: 2.6fr repeat(4, 1fr);
+    gap: 3px;
+    font-size: 14px;
+  }
+  .score-grid strong {
+    font-size: 16px;
+  }
+  .session-board .score-header {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .session-layout h2,
+  .session-log h2 {
+    font-size: 22px;
+  }
+  .score-person {
+    font-size: 13px;
+  }
+  .session-layout .panel {
+    padding: 15px;
+  }
+  .score-run {
+    margin: 10px 0 0;
+    gap: 4px;
+  }
+  .score-person .face {
+    display: none;
+  }
+  .last-session {
+    gap: 10px;
+    padding: 12px;
+    font-size: 14px;
+  }
+  .last-session sub {
+    font-size: 11px;
+  }
+  .last-session .face {
+    width: 32px;
+    height: 32px;
+  }
+  .session-tease {
+    font-size: 12px;
+    gap: 0;
+    flex: none;
+  }
+  .session-game {
+    padding: 13px 15px;
+  }
+  .round-person {
+    font-size: 14px;
+  }
+  .round-person strong {
+    font-size: 13px;
+  }
+  .session-explain {
+    font-size: 12px;
+  }
+  .recap-actions span {
+    width: 100%;
+  }
+}
+@media (max-width: 400px) {
+  nav button {
+    font-size: 11px;
+  }
+  .last-session .face {
+    width: 26px;
+    height: 26px;
+  }
+  .session-board .score-grid {
+    grid-template-columns: 2.45fr 1fr 1fr 0.8fr 1fr;
+  }
+  .score-person {
+    font-size: 12px;
+  }
+  .score-person sub {
+    font-size: 10px;
+  }
+  .score-grid strong {
+    font-size: 14px;
+  }
+  .session-layout .panel {
+    padding: 12px;
+  }
+  .session-notes button {
+    gap: 8px;
+  }
+  .moment-icon {
+    width: 34px;
+    height: 34px;
+  }
+  .round-reference {
+    gap: 0;
+    font-size: 12px;
+  }
+  .session-facts {
+    gap: 10px;
+    font-size: 12px;
+  }
+  .session-game {
+    padding: 12px;
+  }
+}
+.sync-times span + span::before {
+  content: " · ";
+}
+@media (max-width: 620px) {
+  .sync-times span {
+    display: block;
+    text-wrap: pretty;
+  }
+  .sync-times span + span::before {
+    content: "";
+  }
+  .sync-times span + span {
+    color: #ada7c5;
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-cast button {
+    transition: none;
+  }
+}

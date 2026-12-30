@@ -312,19 +312,17 @@ export function chronicle(crew) {
       const run = p.games.findIndex((x) => x.placement > 4);
       const top = run === -1 ? p.games.length : run;
       const swing = point?.delta;
-      if (g.placement === 1 || Math.abs(swing) >= 40)
-        emit(
-          "Results",
-          who,
-          (g.placement === 1 ? "won the lobby" : "finished #" + g.placement) +
-            (swing != null ? " · " + signed(swing) + " LP" : ""),
-        );
-      else if (g.placement === 8)
-        emit(
-          "Results",
-          who,
-          "went eighth" + (swing != null ? " · " + signed(swing) + " LP" : ""),
-        );
+      const result =
+        g.placement === 1
+          ? "won the lobby"
+          : g.placement === 8
+            ? "went eighth"
+            : "finished #" + g.placement;
+      emit(
+        "Results",
+        who,
+        result + (swing != null ? " · " + signed(swing) + " LP" : ""),
+      );
       if (top >= 3)
         emit("Streaks", who, "made top four " + top + " games straight");
       if (

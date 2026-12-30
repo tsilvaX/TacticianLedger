@@ -151,6 +151,48 @@ try {
   console.log(
     "Wardrobe, podium history, activity, recap download and records passed",
   );
+  const q = await b.newPage({
+    permissions: ["clipboard-read", "clipboard-write"],
+    viewport: { width: 390, height: 844 },
+  });
+  q.on("pageerror", (error) => errors.push(error.message));
+  await q.route("https://**", (route) => route.abort());
+  await q.route("**/api/sync?*", (route) => {
+    const riotID = new URL(route.request().url()).searchParams.get("id");
+    return route.fulfill({
+      json: { games: snap.players[riotID], source: "fixture" },
+    });
+  });
+  const open = async (url) => {
+    await q.goto(url);
+    await q.waitForSelector("#syncBar .refresh:enabled");
+  };
+  await open(local);
+  await q.locator(".last-session").click();
+  await q.waitForSelector(".session-cast canvas");
+  assert.equal(
+    await q.evaluate(() => document.documentElement.scrollWidth),
+    390,
+  );
+  const number = await q.locator(".session-game").count();
+  assert(number > 0);
+  await q.locator(".session-share .session-nav").click();
+  const sessionLink = await q.evaluate(() => navigator.clipboard.readText());
+  assert.match(sessionLink, /\?session=NA1_\d+$/);
+  await open(sessionLink);
+  assert.equal(await q.locator(".session-game").count(), number);
+  const card = q.waitForEvent("download");
+  await q.locator(".session-share .dark").click();
+  assert.match((await card).suggestedFilename(), /session-NA1_\d+\.png$/);
+  await q.locator(".score-run button").first().click();
+  assert((await q.locator("dialog .game[open]").count()) >= 2);
+  await q.locator(".recap-actions button:not(.dark)").click();
+  const matchLink = await q.evaluate(() => navigator.clipboard.readText());
+  assert.match(matchLink, /\?match=NA1_\d+$/);
+  await open(matchLink);
+  await q.waitForSelector("dialog .game[open]");
+  assert.deepEqual(errors, []);
+  console.log("Mobile sessions, PNG and both shared links passed");
 } finally {
   await b.close();
 }

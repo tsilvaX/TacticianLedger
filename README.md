@@ -18,6 +18,12 @@ The server can optionally use RIOT_API_KEY (or API_KEY) from a private .env or V
 
 Regenerate the bundled public data with `npm run data:matches`. Review the diff before committing. Run `npm run data:catalog` to refresh the Set 19 build references from [TFT Academy](https://tftacademy.com/tierlist/comps) and champion metadata from [Riot Data Dragon](https://ddragon.leagueoflegends.com/cdn/16.24.1/data/en_US/tft-champion.json). Both commands need network access. The game patch and the Data Dragon asset version use different numbering.
 
+## Squad sessions
+
+Sessions uses the full archive of shared lobbies. A game joins the most recent group where someone in that lobby played within the past 90 minutes. This works across midnight and player swaps. Unrelated pairs stay separate. Solo games are excluded. The session standings sort by average placement, then games played and wins. Each column of placements is one game. Dashes mark absences. A player's LP total requires readings for every ranked game they played in the session.
+
+The home page links to the latest session. Click a placement or highlight to open its final boards. `/?session=latest` follows the latest session, `/?session=NA1_…` opens the session that includes that match, and `/?match=NA1_…` opens the match. Links only contain the match ID and work from the recipient's available squad data. Link buttons are reserved for the public NA roster. PNG exports render on the device. Demo and imported games stay local.
+
 ## Activity and rivalries
 
 Activity reconstructs title changes and streaks by replaying up to 70 matches per player, grouping shared matches before scoring the rolling last 20. The feed covers the latest 48 lobbies and podium history the last 30. LP history uses observed rank boundaries. The next ranked game's starting LP can supply a missing end reading. Missing changes stay blank and normal games are excluded. Public history can have gaps.

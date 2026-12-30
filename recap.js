@@ -1,14 +1,14 @@
 import { rigs } from "./portraits.js";
 import { resident } from "./residents.js";
 import { receipt } from "./stats.js";
+import { sessionDate, sessionTime, gameCount } from "./sessions.js";
 import { nick, signed } from "./league.js";
 
 // Everything in the downloadable card is local, including the character art.
-export async function downloadRecap(match, compName, demo) {
-  const { entries } = match;
+async function artwork(height, demo) {
   const canvas = document.createElement("canvas");
   canvas.width = 1200;
-  canvas.height = 324 + entries.length * 145;
+  canvas.height = height;
   const c = canvas.getContext("2d");
   const faces = new Image();
   faces.src = "/faces.webp";
@@ -30,6 +30,22 @@ export async function downloadRecap(match, compName, demo) {
     "#c4ff98",
     28,
     860,
+  );
+  function save(key) {
+    const link = document.createElement("a");
+    link.download =
+      "Tactician-Ledger-" + String(key).replace(/[^A-Za-z0-9_-]/g, "") + ".png";
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  }
+  return { c, faces, canvas, text, save };
+}
+
+export async function downloadRecap(match, compName, demo) {
+  const { entries } = match;
+  const { c, faces, canvas, text, save } = await artwork(
+    324 + entries.length * 145,
+    demo,
   );
   text(receipt(match), 56, 166, "#fffbff", 58, 1080);
   entries.forEach(({ player, game }, i) => {
@@ -72,11 +88,105 @@ export async function downloadRecap(match, compName, demo) {
     24,
     900,
   );
-  const link = document.createElement("a");
-  link.download =
-    "Tactician-Ledger-" +
-    String(match.mid).replace(/[^A-Za-z0-9_-]/g, "") +
-    ".png";
-  link.href = canvas.toDataURL("image/png");
-  link.click();
+  save(match.mid);
+}
+export async function downloadSession(s, demo) {
+  const line = 190 + Math.floor((s.rounds.length - 1) / 14) * 44;
+  const { c, canvas, faces, text, save } = await artwork(
+    430 + line * s.scores.length,
+    demo,
+  );
+  function box(x, y, w, h, r, color) {
+    c.fillStyle = color;
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+    c.fill();
+  }
+  text(sessionDate(s), 54, 165, "#fffbff", 67, 815);
+  text(sessionTime(s), 58, 216, "#d7cbe9", 30, 850);
+  text(gameCount(s.rounds.length), 901, 143, "#ffd77f", 42, 246);
+  text(
+    s.wins + (s.wins === 1 ? " win" : " wins"),
+    904,
+    196,
+    "#e5dcff",
+    32,
+    220,
+  );
+  const columns = [
+    ["AVG.", 614],
+    ["TOP 4", 747],
+    ["WINS", 886],
+    ["LP", 1018],
+  ];
+  columns.forEach(([t, x]) => text(t, x, 279, "#c7c0dd", 22, 122));
+  s.scores.forEach(({ player, games, places, wins, avg, top, lp }, i) => {
+    const { index, color } = resident(player.id),
+      y = 297 + i * line;
+    box(49, y, 1102, line - 13, 24, "#ffffff10");
+    box(49, y + 17, 7, line - 47, 4, color);
+    if (faces.naturalWidth) {
+      const rect = rigs[index].head.rect;
+      const w = (126 * rect[2]) / rect[3];
+      c.drawImage(faces, ...rect, 145 - w / 2, y + 20, w, 126);
+    }
+    text(nick(player), 236, y + 70, color, 39, 340);
+    text(avg.toFixed(2), 611, y + 70, "#ffffff", 37, 115);
+    text(top + "/" + games, 747, y + 70, "#ffffff", 37, 116);
+    text(wins, 895, y + 70, "#ffffff", 37, 72);
+    text(
+      lp === null ? "—" : signed(lp),
+      1009,
+      y + 70,
+      lp === null ? "#b9b1cb" : lp < 0 ? "#ff9caf" : "#8be1c6",
+      37,
+      121,
+    );
+    places.forEach((place, j) => {
+      const x = 236 + (j % 14) * 48,
+        cy = y + 99 + Math.floor(j / 14) * 44;
+      box(
+        x,
+        cy,
+        39,
+        37,
+        8,
+        !place
+          ? "#ffffff08"
+          : place === 1
+            ? "#ffda73"
+            : place <= 4
+              ? "#235448"
+              : place > 6
+                ? "#63374d"
+                : "#574c6b",
+      );
+      text(
+        place ?? "–",
+        x + 12,
+        cy + 27,
+        !place
+          ? "#7c7294"
+          : place === 1
+            ? "#30251a"
+            : place <= 4
+              ? "#8af1bf"
+              : place > 6
+                ? "#ffc1ce"
+                : "#ede8fe",
+        23,
+        27,
+      );
+    });
+  });
+  text(
+    s.moments[0].title + "   /   Game " + (s.moments[0].i + 1),
+    58,
+    canvas.height - 75,
+    "#ffdb81",
+    26,
+    1050,
+  );
+  text(s.moments[0].text, 58, canvas.height - 30, "#f2eaff", 32, 1060);
+  save("session-" + s.id);
 }
