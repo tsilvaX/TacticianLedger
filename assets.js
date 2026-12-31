@@ -36,7 +36,6 @@ export const files = {
   "/residents.js": "residents.js",
   "/room.js": "room.js",
   "/king.svg": "king.svg",
-  "/icons.js": "node_modules/lucide/dist/umd/lucide.min.js",
 };
 for (const name of ["dm-sans", "bricolage-grotesque"])
   files["/" + name + ".woff2"] =

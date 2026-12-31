@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { files } from "./assets.js";
+import { dashboard } from "./icon-sheet.js";
 import { sync } from "./api/sync.js";
 import { guideResponse } from "./api/guide.js";
 import { gunzipSync } from "node:zlib";
@@ -39,6 +40,8 @@ createServer(async (req, res) => {
         svg: "image/svg+xml",
       }[pathname.split(".").pop()] || "text/html",
     );
+    if (pathname === "/")
+      return res.end(dashboard(await readFile(files[pathname], "utf8")));
     res.end(await readFile(files[pathname]));
   } catch (e) {
     json({ error: e.message });

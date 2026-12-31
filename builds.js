@@ -189,7 +189,6 @@ export function compLibrary({
           })
           .join("")}</div>`
         : '<div class="history-empty">No comps match these filters.<button class="comp-clear">Reset</button></div>';
-      lucide.createIcons({ root: list });
       list.onclick = (e) => {
         if (e.target.closest(".comp-clear")) {
           state = { ...defaults };
@@ -223,7 +222,6 @@ export function compLibrary({
           button.setAttribute("aria-expanded", "true");
           if (!target.childElementCount) {
             target.innerHTML = detail(row, players);
-            lucide.createIcons({ root: target });
           }
           target.hidden = false;
           const newY = button.getBoundingClientRect().top;

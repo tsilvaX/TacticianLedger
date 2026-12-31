@@ -163,7 +163,6 @@ export function makeViews({
       "beforeend",
       "<sub>LP between first and last readings · Games measured / ranked games</sub>",
     );
-    lucide.createIcons({ root });
     const plot = root.querySelector("svg[role=slider]");
     const cursor = plot.querySelector(".lp-cursor");
     const cross = plot.querySelector(".lp-cross");

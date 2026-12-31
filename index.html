@@ -13,14 +13,23 @@
   <link rel="stylesheet" href="/form.css" />
   <link rel="stylesheet" href="/builds.css" />
   <link rel="preload" as="image" href="/faces.webp" />
+  <link rel="modulepreload" href="/app.js" />
+  <link rel="preload" as="fetch" crossorigin href="/snapshot.json" />
+  <!-- icons -->
   <header>
     <div>
       <a href="/" aria-label="Tactician Ledger home"
-        ><strong><i data-lucide="layers"></i>Tactician Ledger</strong></a
+        ><strong
+          ><svg aria-hidden="true" viewBox="0 0 24 24">
+            <use href="#tl-icon-layers" /></svg
+          >Tactician Ledger</strong
+        ></a
       >
       <nav></nav>
       <button class="dark" onclick="manage()">
-        <i data-lucide="user-plus"></i>Manage squad
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <use href="#tl-icon-user-plus" /></svg
+        >Manage squad
       </button>
     </div>
   </header>
@@ -33,6 +42,5 @@
     Tactician Ledger is an independent fan project and isn’t endorsed by Riot
     Games. Teamfight Tactics and Riot Games are trademarks of Riot Games, Inc.
   </footer>
-  <script src="/icons.js"></script>
   <script type="module" src="/app.js"></script>
 </html>

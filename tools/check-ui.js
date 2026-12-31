@@ -183,6 +183,54 @@ try {
     await q.waitForSelector("#syncBar .refresh:enabled");
   };
   await open(local);
+  const initialPodium = await q.locator(".podiums").elementHandle();
+  const initialChart = await q.locator(".trends").elementHandle();
+  const oldFilter = await q.locator("#count").elementHandle();
+  await q.selectOption("#count", "50");
+  await q.selectOption("#queue", "1100");
+  assert(await initialPodium.evaluate((n) => n.isConnected));
+  assert(await initialChart.evaluate((n) => n.isConnected));
+  assert(await oldFilter.evaluate((n) => n.isConnected));
+  const savedHistory = await q
+    .locator("#receipts .receipt-list")
+    .elementHandle();
+  await q.locator("#receipts .game summary").first().click();
+  const sortControl = q.locator('[data-order="avg"]');
+  await sortControl.click();
+  assert.match(await sortControl.getAttribute("aria-label"), /descending/);
+  const avgs = await q.locator('[data-stat="Avg. place"]').allTextContents();
+  assert.deepEqual(
+    avgs,
+    [...avgs].sort((a, b) => Number(b) - Number(a)),
+  );
+  assert(await savedHistory.evaluate((n) => n.isConnected));
+  assert.equal(await q.locator("#receipts .game[open]").count(), 1);
+  await sortControl.press("Enter");
+  assert.match(await sortControl.getAttribute("aria-label"), /ascending/);
+  await q.selectOption("#count", "20");
+  await q.selectOption("#queue", "0");
+  const glyphs = await q
+    .locator('use[href^="#tl-icon-"]')
+    .evaluateAll((nodes) => ({
+      count: nodes.length,
+      missing: nodes.filter(
+        (n) => !document.getElementById(n.getAttribute("href").slice(1)),
+      ).length,
+    }));
+  assert(glyphs.count > 30);
+  assert.equal(glyphs.missing, 0);
+  assert.equal(
+    await q.evaluate(
+      () =>
+        performance
+          .getEntriesByType("resource")
+          .filter((e) => e.name.endsWith("/snapshot.json")).length,
+    ),
+    1,
+  );
+  console.log(
+    "Range and sorting preserved podiums, controls, chart and expanded history",
+  );
   await q.selectOption(".trends select", "0");
   const plot = q.locator(".chart [role=slider]");
   await plot.press("Home");

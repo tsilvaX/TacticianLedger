@@ -32,9 +32,10 @@ import { startMotion } from "./motion.js";
 import { mascot, resident, characterArt, buildSheet } from "./residents.js";
 import { bedroom } from "./room.js";
 import { catalog } from "./catalog.js";
-import { assignTitles, championId, titleRace } from "./titles.js";
+import { assignTitles, board, championId, titleRace } from "./titles.js";
 import {
   demo,
+  scoredStats,
   stats,
   awards,
   squad,
@@ -49,9 +50,9 @@ import {
   receipt,
 } from "./stats.js";
 const $ = (s) => document.querySelector(s),
-  dialog = $("dialog"),
-  icons = () => lucide.createIcons(),
-  icon = (n) => '<i data-lucide="' + n + '"></i>';
+  dialog = $("dialog");
+const icon = (n) =>
+  `<svg aria-hidden="true" viewBox="0 0 24 24"><use href="#tl-icon-${esc(n)}"/></svg>`;
 const esc = (s) =>
   String(s)
     .replaceAll("&", "&amp;")
@@ -324,7 +325,6 @@ function mountChart() {
 }
 function updateActivity() {
   $("#activity").innerHTML = showActivity();
-  icons();
   mountChart();
 }
 function hero() {
@@ -337,7 +337,6 @@ function hero() {
 let renderedDay;
 function draw(preserveHistory = false) {
   renderedDay = new Date().toDateString();
-  const selected = pendingPair ?? [players?.[a]?.id, players?.[b]?.id];
   if (!preserveHistory && page < 2) receiptFilters[page].offset = 0;
   crew = sample ? demo() : roster;
   rooms = crew.map((p) => {
@@ -356,25 +355,42 @@ function draw(preserveHistory = false) {
     chron = chronicle(crew);
     historyKey = crew.map((p) => p.games);
   }
+  scoreRange();
+  renderPage();
+}
+// Provider merges produce new rows for corrections, even when the match ID
+// stays the same. Reuse analysis only for the very same saved game object.
+const boardCache = new WeakMap();
+function analyzed(game) {
+  if (!boardCache.has(game)) boardCache.set(game, board(game));
+  return boardCache.get(game);
+}
+function insights() {
+  return (insight ??= social(players));
+}
+function scoreRange() {
+  const selected = pendingPair ?? [players?.[a]?.id, players?.[b]?.id];
   players = crew
     .map((p, index) =>
-      stats({
+      scoredStats({
         ...p,
         index,
-        games: windowGames(p.games, queue, count),
+        games: windowGames(p.games, queue, count).map(analyzed),
         lp: new Map(ladder(p).map((r) => [r.game.mid, r.delta])),
       }),
     )
     .filter((p) => p.n)
     .sort((x, y) => x.avg - y.avg);
   winners = assignTitles(players, awards);
-  insight = social(players);
+  insight = null;
   const pairIndexes = selected.map((id) =>
     players.findIndex((p) => p.id === id),
   );
   [a, b] = pairIndexes.every((i) => i >= 0) ? pairIndexes : [0, 1];
   if (pairIndexes.every((i) => i >= 0)) pendingPair = null;
   if (page === 1 && a === b) b = 1;
+}
+function renderPage() {
   document.title = tabs[page] + " · Tactician Ledger";
   $("nav").innerHTML =
     tabs
@@ -411,7 +427,6 @@ function draw(preserveHistory = false) {
       syncing,
     );
     renderSync();
-    icons();
     motion.mount();
     return;
   }
@@ -457,18 +472,34 @@ ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
   renderSync();
   $("#queue").onchange = (e) => {
     queue = +e.target.value;
-    pendingPair = null;
-    draw();
-    writeRoute();
-    $("#queue").focus({ preventScroll: true });
+    changeRange("queue");
   };
   $("#count").onchange = (e) => {
     count = Number.isFinite(+e.target.value) ? +e.target.value : e.target.value;
-    pendingPair = null;
-    draw();
-    writeRoute();
-    $("#count").focus({ preventScroll: true });
+    changeRange("count");
   };
+  renderResults();
+  motion.mount();
+}
+function changeRange(control) {
+  pendingPair = null;
+  if (page < 2) receiptFilters[page].offset = 0;
+  if (renderedDay !== new Date().toDateString()) draw();
+  else {
+    scoreRange();
+    // All-queue podiums, active animation frames and the LP chart have
+    // their own fixed periods. Only the table and history follow this range.
+    if (page === 0) {
+      $("#standings").innerHTML = table() + builds.teaser(players);
+      $("#receipts").replaceChildren();
+      if (players.length) showReceipts();
+    } else if (page !== 3) renderResults();
+    renderSync();
+  }
+  writeRoute();
+  $("#" + control).focus({ preventScroll: true });
+}
+function renderResults() {
   $("#body").innerHTML =
     page === 3
       ? '<div id="activity">' + showActivity() + "</div>"
@@ -477,8 +508,10 @@ ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
           !(page === 2 && titleView === "Set 19 builds")
         ? "No matches in this selection."
         : page === 0
-          ? table() +
+          ? '<div id="standings">' +
+            table() +
             builds.teaser(players) +
+            "</div>" +
             sessionUI.peek(groupList[0]) +
             '<div id="activity">' +
             showActivity() +
@@ -486,14 +519,12 @@ ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
           : page === 1
             ? compare()
             : awardsView();
-  if (players.length && page < 2) {
+  if (page < 2) {
     $("#body").insertAdjacentHTML("beforeend", '<div id="receipts"></div>');
-    showReceipts();
+    if (players.length) showReceipts();
   }
-  icons();
   builds.mount($("#buildLibrary"), players);
   mountChart();
-  motion.mount();
 }
 function table() {
   const rows = players
@@ -517,21 +548,18 @@ function table() {
           : "View placement stats";
     return `<button data-stat="${label}" title="${hint}" aria-label="${hint} for ${name(p)}, ${label} ${value}" onclick="event.stopPropagation();${action}">${value}</button>`;
   };
-  const head = (t, k) =>
-    "<button onclick=\"order('" +
-    k +
-    "')\">" +
-    "<span>" +
-    t +
-    "</span>" +
-    icon(
-      sort == k
-        ? direction === 1
-          ? "arrow-down"
-          : "arrow-up"
-        : "chevrons-up-down",
-    ) +
-    "</button>";
+  const head = (label, key) => {
+    const active = sort === String(key);
+    const title =
+      key === "avg" ? "Average placement" : key === 9 ? "Top 4" : "Win rate";
+    const order = direction === 1 ? "ascending" : "descending";
+    const arrow = active
+      ? direction === 1
+        ? "arrow-down"
+        : "arrow-up"
+      : "chevrons-up-down";
+    return `<button data-order="${key}" aria-label="${title}${active ? ", sorted " + order : ""}" onclick="order(this.dataset.order)"><span>${label}</span>${icon(arrow)}</button>`;
+  };
   return `<div class="panel"><div class="row heading"><span>#</span><span>Tactician</span><span>Titles</span>${head("Avg.<span class=long> place</span>", "avg")}${head("Top 4", 9)}${head("Win %", 0)}<span>Last 5</span><span title="Visit room"></span></div>${rows
     .map(
       (p, i) =>
@@ -547,14 +575,16 @@ function table() {
       "",
     )}${sample ? "" : roster.map((p, index) => (players.some((x) => x.id === p.id) ? "" : `<button class="row player waiting" onclick="openRoom(${index})"><span class="rank">–</span><div class="who">${avatar(p)}<div>${name(p)}<sub>#${esc(p.id.split("#")[1])} · 0 games</sub></div></div><span class="empty">${p.games.length ? "No games in this selection" : "No Set 19 games yet"}</span>${icon("door-open")}</button>`)).join("")}</div>`;
 }
-const timeLabel = (ms) =>
-  new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const timeLabel = new Intl.DateTimeFormat([], {
+  hour: "numeric",
+  minute: "2-digit",
+}).format;
+const dayLabel = new Intl.DateTimeFormat([], { month: "short", day: "numeric" })
+  .format;
 function dateLabel(ms) {
-  return (
-    new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" }) +
-    " · " +
-    timeLabel(ms)
-  );
+  return Number.isFinite(new Date(ms).valueOf())
+    ? dayLabel(ms) + " · " + timeLabel(ms)
+    : "Unknown time";
 }
 function renderSync() {
   const bar = $("#syncBar");
@@ -680,7 +710,7 @@ function awardsView() {
   return `<div class="segmented">${["Exclusive", "Shared", "Records", "Set 19 builds"].map((t) => `<button class="${t === titleView ? "active" : ""}" onclick="viewAwards('${t}')">${t === "Set 19 builds" ? "Comp stats" : t}</button>`).join("")}</div>
  ${
    titleView === "Records"
-     ? views.recordBook(insight, players)
+     ? views.recordBook(insights(), players)
      : titleView === "Set 19 builds"
        ? '<div id="buildLibrary">' + builds.controls(players) + "</div>"
        : awardLibrary(list, exclusive)
@@ -691,7 +721,6 @@ function viewAwards(t) {
   titleView = t;
   writeRoute();
   $("#body").innerHTML = awardsView();
-  icons();
   builds.mount($("#buildLibrary"), players);
 }
 function portrait(id, tier) {
@@ -729,12 +758,12 @@ function compare() {
     ) +
     "</select>";
   const color = (p) => resident(p.id).color;
-  const pairs = reports.rivalList(players, insight.pairs, a, b);
+  const pairs = reports.rivalList(players, insights().pairs, a, b);
   return `<div class="duel-layout" style="--left:${color(x)};--right:${color(y)}">
   <div class="panel duel"><article>${side(a, b)}<button class="switch" aria-label="Swap players" onclick="swap()">${icon("arrow-left-right")}</button>${side(b, a)}</article>
     <h2>${d.n ? `<span>${d.wins}</span> – <span>${d.losses}</span>` : "No shared games"}</h2>
     <div class="caption">${d.n ? `Higher finish · ${d.n} shared ${d.n === 1 ? "game" : "games"}` : "Try another matchup or increase the game count."}</div>
-    ${views.duel(d, insight.profiles, reports.duo(d))}
+    ${views.duel(d, insights().profiles, reports.duo(d))}
   </div><div class="duel-side">${pairs}
     <div class="panel all-stats">
       <div class="form-header"><h3>${icon("chart-no-axes-column")}All selected games</h3><span>${x.n} / ${y.n} games</span></div>
@@ -752,7 +781,6 @@ function choosePair(left, right) {
   receiptFilters[1].offset = 0;
   $("#body").innerHTML = compare() + '<div id="receipts"></div>';
   showReceipts();
-  lucide.createIcons({ root: $("#body") });
   motion.mount();
   if ($(".pair-scroll")) $(".pair-scroll").scrollTop = scroll;
 }
@@ -764,7 +792,7 @@ function metrics(x, y) {
     [
       "Contested bot fours",
       (p) => {
-        const r = insight.profiles.find((d) => d.p === p);
+        const r = insights().profiles.find((d) => d.p === p);
         return r?.contested ? r.bot + " / " + r.contested : "—";
       },
     ],
@@ -812,7 +840,6 @@ function modal(title, html) {
     html;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
-  icons();
   motion.mount();
 }
 function openRoom(index) {
@@ -1075,7 +1102,6 @@ function paintProfileHistory() {
       dialog.scrollTop = 0;
       rows.querySelector(".pager").focus({ preventScroll: true });
     };
-  lucide.createIcons({ root: rows });
 }
 function pager(start, end, total) {
   return `<div class="pager" tabindex="-1"><span role="status">${total ? `${start + 1}–${end} of ${total}` : "0 games"}</span>
@@ -1178,7 +1204,6 @@ function paintReceipts() {
     ${m.entries.map(({ player, game }) => gameDetails(player, game, true)).join("")}</div>`,
       )
       .join("") || historyUI.empty(state);
-  lucide.createIcons({ root: box });
 }
 async function copyReceipt(i, button) {
   const m = matches()[i];
@@ -1203,7 +1228,6 @@ async function copyReceipt(i, button) {
     button.textContent = "Copied";
     setTimeout(() => {
       button.innerHTML = icon("copy");
-      icons();
     }, 1600);
   } catch {
     prompt("Copy match receipt", text);
@@ -1246,7 +1270,6 @@ function paintChecks() {
       ? document.activeElement.getAttribute("aria-label")
       : null;
     list.innerHTML = syncRows();
-    lucide.createIcons({ root: list });
     if (focus)
       Array.from(list.querySelectorAll("button"))
         .find((b) => b.getAttribute("aria-label") === focus)
@@ -1261,7 +1284,6 @@ function showCheckProgress() {
   paintChecks();
   if ($("#syncBar")) {
     renderSync();
-    lucide.createIcons({ root: $("#syncBar") });
   }
 }
 function manage() {
@@ -1762,7 +1784,6 @@ async function copyUrl(url, button) {
     const old = button.innerHTML;
     button.disabled = true;
     button.innerHTML = icon("check") + "Copied";
-    icons();
     setTimeout(() => {
       button.innerHTML = old;
       button.disabled = false;
@@ -1895,7 +1916,8 @@ Object.assign(window, {
   order: (k) => {
     direction = sort === k ? -direction : k === "avg" ? 1 : -1;
     sort = k;
-    draw();
+    $("#standings .panel").outerHTML = table();
+    $('#standings [data-order="' + k + '"]').focus({ preventScroll: true });
   },
   pair: (k, v) => choosePair(k === a ? +v : a, k === b ? +v : b),
   choosePair,
