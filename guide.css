@@ -2258,3 +2258,44 @@ body.resizing #ranking {
     display: none;
   }
 }
+.guide-actions,
+#guide-notice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.guide-actions {
+  flex: none;
+}
+.guide-actions .icon {
+  width: 26px;
+  height: 26px;
+  color: #c1b3ee;
+}
+#guide-notice {
+  font-size: 12px;
+  padding: 4px var(--ph);
+  background: #30291c;
+  color: #f8d39b;
+  justify-content: space-between;
+}
+#guide-notice button {
+  flex: none;
+}
+#headline h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 440px) {
+  .guide-actions {
+    gap: 4px;
+  }
+  .guide-actions a {
+    font-size: 0 !important;
+    gap: 0;
+  }
+  .guide-actions a svg {
+    width: 15px !important;
+    height: 15px !important;
+  }
+}

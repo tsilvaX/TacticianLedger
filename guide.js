@@ -1,5 +1,7 @@
 import { setupLayout } from "./guide-layout.js";
 import {
+  sharedOffer,
+  offerPath,
   tierOrder,
   artifactMatches,
   normalize,
@@ -77,10 +79,9 @@ function fill(id, html) {
 }
 const cachedPins = recall("pins");
 const pins = new Set(Array.isArray(cachedPins) ? cachedPins : []);
-let wanted =
-  new URL(location.href).searchParams.get("comp") ||
-  recall("comp") ||
-  "set-19-ionic-spazz";
+let incoming = new URLSearchParams(location.search);
+let pendingSlug = "";
+let wanted = incoming.get("comp") || recall("comp") || "set-19-ionic-spazz";
 const boards = () => lineup(catalog, comp);
 const units = () => coreUnits(catalog, comp);
 const specials = (type = kind) =>
@@ -464,7 +465,7 @@ function openResult(slug) {
 function renderBoard() {
   $("tiers").dataset.kind = "";
   $("headline").innerHTML =
-    `${tier(comp.tier)}<h2>${esc(comp.title)}</h2><small>${esc(comp.style)}</small>${link(acUrl + "comps/" + comp.slug, "TFT Academy")}`;
+    `${tier(comp.tier)}<h2>${esc(comp.title)}</h2><small>${esc(comp.style)}</small><span class="guide-actions">${link(acUrl + "comps/" + comp.slug, "TFT Academy")}<button class="icon" data-share-offer aria-label="Copy comp and offers link" title="Copy comp and offers link">${svg("M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7")}</button></span>`;
   const byHex = new Map(comp.board.map((p) => [p.hex, p]));
   $("levels").innerHTML =
     (comp.levels || [])
@@ -874,16 +875,65 @@ function enterItems(str) {
   update();
 }
 
+function guideNotice(text) {
+  const bar = $("guide-notice");
+  bar.hidden = !text;
+  bar.querySelector("span").textContent = text;
+}
+function rememberComp() {
+  save("comp", wanted);
+  history.replaceState(null, "", offerPath(comp, "ornns", [], ""));
+}
+$("guide-notice").querySelector("button").onclick = () => {
+  guideNotice("");
+  pendingSlug = "";
+  incoming = null;
+  rememberComp();
+};
+async function copyOffer(button) {
+  const url = new URL(offerPath(comp, kind, offers, focus), location.origin);
+  try {
+    await navigator.clipboard.writeText(url.href);
+    button.disabled = true;
+    const old = button.innerHTML;
+    button.innerHTML = svg("m5 12 5 5L20 7");
+    setTimeout(() => {
+      button.innerHTML = old;
+      button.disabled = false;
+    }, 1700);
+  } catch {
+    prompt("Copy comp and offers link", url.href);
+  }
+}
 function choose(slug, scroll = false, match = null) {
   clearLocks();
-  comp = catalog.comps.find((c) => c.slug === slug) || ranked()[0];
+  const requested = catalog.comps.find((c) => c.slug === slug);
+  comp = requested || ranked()[0];
+  pendingSlug = requested ? "" : slug;
   wanted = comp.slug;
-  save("comp", wanted);
-  const url = new URL(location.href);
-  url.searchParams.set("comp", wanted);
-  history.replaceState(null, "", url);
   resetChoice();
   focus = "";
+  guideNotice("");
+  if (requested) {
+    if (incoming?.get("comp") === slug) {
+      const input = sharedOffer(catalog, comp, incoming);
+      if (input) {
+        kind = input.kind;
+        offers = input.offers;
+        focus = input.focus;
+      } else
+        guideNotice(
+          "These shared options are unavailable. Showing the comp without filters.",
+        );
+    }
+    incoming = null;
+    rememberComp();
+  } else {
+    offers = [];
+    guideNotice(
+      "Requested comp unavailable. Showing " + comp.title + " instead.",
+    );
+  }
   if (match) {
     inspected = match.id;
     fromFinder = match;
@@ -962,6 +1012,7 @@ document.querySelector("main").onclick = (e) => {
   const button = e.target.closest("button");
   if (!button) return;
   const a = button.dataset;
+  if (a.shareOffer !== undefined) return copyOffer(button);
   if (a.lock !== undefined) return openLocks();
   if (a.unlock !== undefined) return toggleLock(null, +a.unlock);
   if (a.unlockAll !== undefined) return unlockAll();
@@ -1256,8 +1307,15 @@ function acceptCatalog(data) {
   if (changed) artifacts = [];
   fromFinder = null;
   indexCatalog();
-  if (changed || !data.comps.some((c) => c.slug === wanted))
-    choose(wanted, Boolean(prev || recall("comp") || location.search));
+  if (
+    changed ||
+    (pendingSlug && data.comps.some((c) => c.slug === pendingSlug)) ||
+    !data.comps.some((c) => c.slug === wanted)
+  )
+    choose(
+      pendingSlug || wanted,
+      Boolean(prev || recall("comp") || location.search),
+    );
   else {
     comp = catalog.comps.find((c) => c.slug === wanted);
     offers = offers.filter((k) => specials().includes(k));

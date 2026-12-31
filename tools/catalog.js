@@ -22,11 +22,21 @@ const champions = Object.fromEntries(
     .filter((c) => c.id.includes("19") && c.cost > 0 && c.cost <= 7)
     .map((c) => [c.id, { name: c.name, cost: c.cost, icon: c.image.icon }]),
 );
+// Keep older public boards for match estimates and mark the ones that
+// TFT Academy still links from the live tier list.
+const listed = new Set(
+  Array.from(
+    html.matchAll(/href="\/tierlist\/comps\/([a-z0-9-]+)"/g),
+    (m) => m[1],
+  ),
+);
+if (listed.size < 15) throw Error("Missing live guide list");
 const comps = guides
   .filter((g) => Number(g.set) === 19 && g.isPublic !== false)
   .map((g) => ({
     name: g.title.trim(),
     slug: g.compSlug,
+    listed: listed.has(g.compSlug),
     style: g.style,
     tier: g.tier,
     carry: g.mainChampion?.apiName,

@@ -179,3 +179,34 @@ export function matchItems(items, keys, term) {
           names(k).includes(query) || normalize(items[k].name).includes(query),
       );
 }
+
+// A share link describes the choices in the anvil. It never chooses the
+// winning item, changes game sample filters, or attaches browser preferences.
+export function offerPath(comp, kind, offers, focus) {
+  const q = new URLSearchParams({ comp: comp.slug });
+  if (kind === "radiants") q.set("mode", kind);
+  if (offers.length) q.set("offers", offers.join(","));
+  if (focus) q.set("holder", focus);
+  return "/anvil?" + q;
+}
+export function sharedOffer(catalog, comp, search) {
+  const q = new URLSearchParams(search);
+  if (q.get("comp") !== comp.slug) return null;
+  const kind = q.get("mode") || "ornns";
+  const offers = q.get("offers")?.split(",") ?? [];
+  const focus = q.get("holder") || "";
+  if (
+    !["ornns", "radiants"].includes(kind) ||
+    (focus && !lineup(catalog, comp).some((u) => u.id === focus)) ||
+    offers.length > 4 ||
+    new Set(offers).size !== offers.length ||
+    offers.some(
+      (key) =>
+        !Object.hasOwn(catalog.items, key) ||
+        catalog.items[key].type !== kind ||
+        !catalog.items[key].tier,
+    )
+  )
+    return null;
+  return { kind, offers, focus };
+}

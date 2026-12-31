@@ -7,6 +7,8 @@ import { guideResponse } from "./api/guide.js";
 import { catalog as known } from "./catalog.js";
 import {
   average,
+  sharedOffer,
+  offerPath,
   artifactMatches,
   builds,
   coreUnits,
@@ -282,4 +284,27 @@ test("already-built item locks respect every copy and do not invent unsampled tr
     builds(fixture, stats, player, "", { locked: ["buff", "jg"] }).length,
     1,
   );
+});
+test("links share comp offers without preselecting an item or accepting mismatched input", () => {
+  const guide = { ...comp, slug: "set-19-test" };
+  const opts = [key, "fish"];
+  const path = offerPath(guide, "ornns", opts, id);
+  const parse = (query) => sharedOffer(fixture, guide, query);
+  assert.deepEqual(parse(path.split("?")[1]), {
+    kind: "ornns",
+    offers: opts,
+    focus: id,
+  });
+  assert.equal(parse("comp=other&offers=fish"), null);
+  for (const bad of [
+    "mode=unknown",
+    "offers=fish,fish",
+    "offers=fish&mode=radiants",
+    "offers=constructor",
+    "holder=notOnBoard",
+    "offers=buff",
+    "offers=a,b,c,d,e",
+  ]) {
+    assert.equal(parse("comp=set-19-test&" + bad), null);
+  }
 });

@@ -14,6 +14,7 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({
     viewport: { width: 1366, height: 768 },
+    permissions: ["clipboard-read", "clipboard-write"],
     reducedMotion: "reduce",
   });
   const errors = [],
@@ -239,6 +240,27 @@ try {
   await expectNoItem();
   assert.deepEqual(errors, []);
   console.log("Verified compact finder and responsive layout");
+  await click("[data-share-offer]");
+  const sharedLink = await page.evaluate(() => navigator.clipboard.readText());
+  assert.equal(new URL(sharedLink).searchParams.get("offers"), keys[0]);
+  const slug = new URL(sharedLink).searchParams.get("comp");
+  await page.goto(sharedLink);
+  await ready();
+  assert.equal(await page.locator("#tiers [aria-pressed=true]").count(), 1);
+  await expectNoItem();
+  assert.equal(new URL(page.url()).searchParams.get("comp"), slug);
+  await page.goto(origin + "/anvil?comp=retired-test-guide&offers=" + keys[0]);
+  await ready();
+  assert(await page.locator("#guide-notice").isVisible());
+  assert.equal(await page.locator("#tiers [aria-pressed=true]").count(), 0);
+  await click("#guide-notice button");
+  assert(!(await page.locator("#guide-notice").isVisible()));
+  assert.notEqual(
+    new URL(page.url()).searchParams.get("comp"),
+    "retired-test-guide",
+  );
+  assert.deepEqual(errors, []);
+  console.log("Verified shared offers and retired guide warnings");
 } finally {
   await browser.close();
 }

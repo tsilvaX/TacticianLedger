@@ -543,7 +543,9 @@ function portrait(id, tier) {
   return `<span class="portrait cost${c.cost}" title="${esc(c.name)} · ${c.cost}g"><img loading="lazy" alt="${esc(c.name)}" src="https://ddragon.leagueoflegends.com/cdn/${catalog.patch}/img/tft-champion/${encodeURIComponent(c.icon)}">${tier ? "<span>" + "★".repeat(Math.min(4, Math.max(0, tier))) + "</span>" : ""}</span>`;
 }
 function guide(c) {
-  return `<a target="_blank" rel="noopener noreferrer" href="https://tftacademy.com/tierlist/comps/${encodeURIComponent(c.slug)}">${esc(c.name)} ${icon("arrow-up-right")}</a>`;
+  if (!c.listed)
+    return `<span title="No longer on the current Academy tier list">${esc(c.name)} · Archived</span>`;
+  return `<a class="guide-link" target="_blank" rel="noopener noreferrer" href="/anvil?comp=${encodeURIComponent(c.slug)}" title="Open ${esc(c.name)} in Anvil" aria-label="Open ${esc(c.name)} in Anvil">${esc(c.name)} ${icon("anvil")}</a>`;
 }
 function buildLibrary() {
   return `<div class="caption rules"><a href="https://tftacademy.com/tierlist/comps" target="_blank" rel="noopener">Build guides · Patch ${catalog.version}</a><input type="search" id="find" aria-label="Search builds" placeholder="Champion or build" oninput="filterBuilds(this.value)"></div><div id="library" class="grid">${buildCards("")}</div>`;
@@ -552,6 +554,7 @@ function buildCards(query) {
   const clean = (str) => str.toLowerCase().replace(/[^a-z0-9]/g, "");
   return (
     catalog.comps
+      .filter((c) => c.listed)
       .filter((c) =>
         clean(
           [
