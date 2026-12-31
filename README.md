@@ -32,6 +32,8 @@ NA public sync checks [MetaTFT](https://www.metatft.com/), [LoLCHESS](https://lo
 
 ### Shared archive
 
+Manage squad shows the latest match and this tab's most recent check per player. A slow check can finish after the other players update. Choose Retry on an incomplete or failed check. Returning visitors can browse saved matches while the initial snapshot downloads. A stalled browser database falls back to local storage and shows a warning. When damaged rows are detected, the original roster is kept locally before the repaired roster is written. Run `node tools/check-sync.js` against the local server to simulate a slow player, a failed lookup, retry and an unavailable snapshot.
+
 Connect a private Vercel Blob store via BLOB_READ_WRITE_TOKEN and configure a random CRON_SECRET in production. Only the four default NA profiles can populate the store. A successful sync merges provider data with the seed and saved history, with one object per player and conditional writes. Private storage holds the archive behind the server. The dashboard and the public match summaries returned by /api/sync remain public. No browser uploads are accepted. The daily Vercel cron targets /api/refresh at 08:20 UTC. Without storage the browser still keeps its own archive.
 
 Choose any Last 5 placement for the full squad recap, or open History to search for player names, items, units, traits, estimated builds, patches or match IDs. Search words and placement filters must match one board. Bookmarks are local to this browser, respect the selected queue and game limit, and stay separate from the demo. In a profile, click the game count in Boards for the exact matching games. History renders twelve games per page.

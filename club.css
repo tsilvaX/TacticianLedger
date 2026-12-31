@@ -640,3 +640,129 @@ dialog:has(.room-wrap) article {
     height: 3.4cqw;
   }
 }
+#syncBar .check-issues {
+  display: inline-flex;
+  color: #ffcb8b;
+  font-size: inherit;
+  gap: 2px;
+  vertical-align: middle;
+}
+.check-issues:hover {
+  text-decoration: underline;
+}
+.sync-player {
+  padding: 14px 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  border-top: var(--divider);
+  gap: 10px;
+}
+.sync-player .face {
+  width: 44px;
+}
+.sync-player strong {
+  font: 800 17px BG;
+}
+.sync-player sub,
+.check-note {
+  font-size: 12px;
+  margin: 3px 0 0;
+  line-height: 1.4;
+}
+.check-note {
+  display: block;
+  font-weight: 650;
+  color: #9ee9ce;
+}
+.check-note.pending {
+  color: var(--muted);
+}
+.check-note.issue {
+  color: #ffcb8b;
+}
+.sync-player button.sync-one:not(.dark) {
+  min-width: 68px;
+  padding: 9px;
+  justify-content: center;
+  border: var(--divider);
+  color: #decfff;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.sync-player button.sync-one:hover {
+  background: #ffffff0a;
+}
+.sync-player button.remove-one {
+  color: var(--muted);
+}
+.sync-player button.remove-one:hover {
+  color: #ff999e;
+}
+#syncPlayers + p {
+  font-size: 13px;
+}
+dialog:has(#syncPlayers) form input {
+  min-width: 0;
+}
+dialog:has(#syncPlayers) input {
+  font-size: 16px;
+}
+dialog:has(#syncPlayers) details input {
+  margin-top: 10px;
+}
+#msg:empty {
+  display: none;
+}
+@media (max-width: 520px) {
+  .sync-player {
+    gap: 5px;
+  }
+  .sync-player .face {
+    width: 32px;
+  }
+  .sync-player strong {
+    font-size: 14px;
+  }
+  .sync-player sub,
+  .check-note {
+    font-size: 11px;
+  }
+  .sync-player button.sync-one:not(.dark) {
+    min-width: 48px;
+    padding: 8px 4px;
+  }
+  dialog:has(#syncPlayers) form input {
+    flex-basis: 100%;
+  }
+  dialog:has(#syncPlayers) form select {
+    flex: 1;
+    min-width: 0;
+  }
+}
+@media (max-width: 365px) {
+  .sync-player {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .sync-player .face {
+    display: none;
+  }
+}
+.check-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.check-bar button {
+  flex: none;
+}
+#syncPlayers + p {
+  margin: 10px 0 20px;
+}
+dialog:has(#syncPlayers) > article {
+  margin-bottom: 14px;
+}

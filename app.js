@@ -61,33 +61,65 @@ const esc = (s) =>
 const migrated = preference("rosterVersion") === "1";
 if (!migrated && preference("ledger"))
   remember("preSquadLedger", preference("ledger"));
-const snapshotRequest = fetch("/snapshot.json")
+const snapshotRequest = fetch("/snapshot.json", {
+  signal: AbortSignal.timeout(4500),
+})
   .then((r) => r.json())
   .then((data) => (data?.players ? data : { players: {} }))
   .catch(() => ({ players: {} }));
 const savedRoster = await readRoster();
 const roster = seedRoster(savedRoster ?? [], migrated && savedRoster !== null);
-const snapshot = await snapshotRequest;
 for (const p of roster) {
   if (!p.games.every((g) => g.set === 19)) {
     remember("previous-" + p.id, JSON.stringify(p.games));
     p.games = p.games.filter((g) => g.set === 19);
   }
-  const initial = snapshot.players[p.id];
-  if (p.region === "americas" && initial?.length && p.source !== "Import") {
-    p.games = mergeGames(initial, p.games);
-    p.archiveTotal = Math.max(
-      snapshot.archives?.[p.id] ?? 0,
-      p.archiveTotal ?? 0,
-    );
+}
+// A returning visitor can use their saved matches while the seed downloads.
+// Merge a late seed only after live requests finish so it cannot invalidate
+// the guards against concurrent imports, removals and region changes.
+function applySnapshot(snapshot) {
+  let changed = false;
+  for (const p of roster) {
+    const initial = snapshot.players[p.id];
+    if (
+      p.region !== "americas" ||
+      !Array.isArray(initial) ||
+      !initial.length ||
+      p.source === "Import"
+    )
+      continue;
+    if (
+      p.synced &&
+      p.synced >= snapshot.asOf &&
+      p.games.length >= initial.length
+    ) {
+      const known = new Set(p.games.map((g) => g.mid));
+      if (initial.every((g) => known.has(g.mid))) continue;
+    }
+    const next = {
+      ...p,
+      games: mergeGames(initial, p.games),
+      archiveTotal: Math.max(
+        snapshot.archives?.[p.id] ?? 0,
+        p.archiveTotal ?? 0,
+      ),
+    };
     if (!p.synced || snapshot.asOf > p.synced) {
-      p.ratingMid = snapshot.ratingMids?.[p.id] ?? p.ratingMid;
-      p.rating = snapshot.ratings?.[p.id] ?? p.rating;
-      p.source = snapshot.sources?.[p.id];
-      p.synced = snapshot.asOf;
+      next.ratingMid = snapshot.ratingMids?.[p.id] ?? p.ratingMid;
+      next.rating = snapshot.ratings?.[p.id] ?? p.rating;
+      next.source = snapshot.sources?.[p.id];
+      next.synced = snapshot.asOf;
+    }
+    if (!samePlayerUpdate(p, next)) {
+      Object.assign(p, next);
+      changed = true;
     }
   }
+  return changed;
 }
+const warmStart = roster.some((p) => p.games.length);
+if (!warmStart) applySnapshot(await snapshotRequest);
 storeRoster(roster);
 remember("rosterVersion", "1");
 const pins = migratePins(
@@ -505,13 +537,11 @@ function renderSync() {
   const latest = Math.max(
     ...crew.map((p) => p.games[0]?.endedAt || p.games[0]?.time || -Infinity),
   );
-  const note = [
-    Number.isFinite(latest) ? "Latest game " + dateLabel(latest) : "",
-    syncing ? "Checking matches…" : syncStatus,
-  ]
-    .filter(Boolean)
-    .map((s) => "<span>" + esc(s) + "</span>")
-    .join("");
+  const status = syncing ? esc(syncProgress) : syncSummary();
+  const note =
+    (Number.isFinite(latest)
+      ? `<span>Latest game ${dateLabel(latest)}</span>`
+      : "") + (status ? `<span>${status}</span>` : "");
   bar.innerHTML = `<span class="sync-times">${note}</span>${page === 0 && players.length ? `<button class="jump-history" onclick="jumpHistory()">${icon("scroll-text")}History</button>` : ""}<button class="refresh" onclick="syncAll()" ${syncing ? "disabled" : ""}>${icon("refresh-cw")}${syncing ? "Refreshing…" : "Refresh"}</button>`;
 }
 
@@ -1183,19 +1213,75 @@ async function copyReceipt(i, button) {
     prompt("Copy match receipt", text);
   }
 }
+const checks = new WeakMap();
+let syncProgress = "";
+function syncRows() {
+  return roster
+    .map((p, i) => {
+      const last = p.games[0];
+      const state = checks.get(p);
+      const label = state?.busy
+        ? "Checking…"
+        : state?.message ||
+          (p.source === "Import" ? "Local import" : "Saved history");
+      const stamp = state?.time ? " · " + timeLabel(state.time) : "";
+      const meta = last
+        ? `${p.games.length} ${p.games.length === 1 ? "game" : "games"} · Latest ${dateLabel(last.endedAt || last.time)}`
+        : "No games yet";
+      return `<div class="sync-player">
+      ${avatar(p)}<div><strong>${esc(p.id)}</strong>
+      <sub>${meta}</sub><span class="check-note ${state?.issue ? "issue" : state?.busy ? "pending" : ""}">${esc(label + stamp)}</span></div>
+      <button class="sync-one" aria-label="${state?.issue ? "Retry" : "Sync"} ${esc(p.id)}" onclick="sync(${i})" ${state?.busy ? "disabled" : ""}>${state?.issue ? "Retry" : "Sync"}</button>
+      <button class="remove-one" aria-label="Remove ${esc(p.id)}" onclick="removePlayer(${i})">${icon("trash-2")}</button>
+    </div>`;
+    })
+    .join("");
+}
+function syncSummary() {
+  const issues = roster.filter((p) => checks.get(p)?.issue).length;
+  if (issues)
+    return `<button class="check-issues" onclick="manage()">${issues} ${issues === 1 ? "player needs" : "players need"} attention ${icon("chevron-right")}</button>`;
+  return esc(syncStatus);
+}
+function paintChecks() {
+  const list = $("#syncPlayers");
+  if (list) {
+    const focus = list.contains(document.activeElement)
+      ? document.activeElement.getAttribute("aria-label")
+      : null;
+    list.innerHTML = syncRows();
+    lucide.createIcons({ root: list });
+    if (focus)
+      Array.from(list.querySelectorAll("button"))
+        .find((b) => b.getAttribute("aria-label") === focus)
+        ?.focus({ preventScroll: true });
+  }
+  if ($("#syncSquad")) {
+    $("#syncSquad").disabled = syncing;
+    $("#syncSquad").textContent = syncing ? syncProgress : "Sync squad";
+  }
+}
+function showCheckProgress() {
+  paintChecks();
+  if ($("#syncBar")) {
+    renderSync();
+    lucide.createIcons({ root: $("#syncBar") });
+  }
+}
 function manage() {
   modal(
     "Manage squad",
-    `${roster.length ? '<button class="dark" onclick="syncAll()">Sync squad</button>' : ""}<p>Set 19 · Ranked and normal games</p>
+    `<div class="check-bar"><span>Set 19 · Ranked and normal games</span>${roster.length ? '<button id="syncSquad" class="dark" onclick="syncAll()">Sync squad</button>' : ""}</div>
 <form><input required placeholder="Name#TAG" aria-label="Riot ID" maxlength="42" pattern="[^#]+#[^#]+"><select aria-label="Region">${options(
       ["americas", "europe", "asia", "sea"].map((s) => [s, s]),
       "americas",
     )}</select><button class="dark" >Add & sync</button></form>
 <details><summary>Import Riot match files</summary>Enter the Riot ID above and the player’s PUUID below. Choose one or more TFT Match-v1 JSON files.<input id="uuid" placeholder="PUUID"><input type="file" multiple accept=".json" id="files"></details>
-<p id="msg" role="status"></p>${roster.map((p, i) => `<article><strong>${esc(p.id)}</strong><span data-count="${esc(p.id)}">${p.games.length} games</span> <button onclick="sync(${i})">Sync</button><button aria-label="Remove player" onclick="removePlayer(${i})">${icon("trash-2")}</button></article>`).join("")}
+<p id="msg" role="status"></p><div id="syncPlayers"></div>
 <p>Public squad matches sync across devices. Imports, extra players and room settings stay in this browser.</p>
 <button class="dark" onclick="toggleDemo()">${sample ? "Show my squad" : "Show demo squad"}</button> <button onclick="share()">Copy squad link</button>`,
   );
+  paintChecks();
   $("form").onsubmit = (e) => {
     e.preventDefault();
     sync(-1);
@@ -1366,7 +1452,7 @@ function fetchGames(id, region, page = 1) {
 }
 function redrawMatches() {
   storeRoster(roster);
-  if (sample) return;
+  if (sample) return paintChecks();
   const scroll = dialog.scrollTop;
   const expanded = new Set(
     [...document.querySelectorAll(".game[open]")].map((el) => el.dataset.board),
@@ -1421,10 +1507,7 @@ function redrawMatches() {
   }
   for (const el of document.querySelectorAll(".game"))
     if (expanded.has(el.dataset.board)) el.open = true;
-  for (const el of dialog.querySelectorAll("[data-count]")) {
-    const p = roster.find((p) => p.id === el.dataset.count);
-    if (p) el.textContent = p.games.length + " games";
-  }
+  paintChecks();
 }
 async function updatePlayer(id, region) {
   const initial = roster.find((p) => p.id.toLowerCase() === id.toLowerCase());
@@ -1451,7 +1534,7 @@ async function updatePlayer(id, region) {
   }
   // Do not undo removals, imports or region changes made while waiting.
   const current = roster.find((p) => p.id.toLowerCase() === id.toLowerCase());
-  if (current !== initial || current?.games !== previous) return "";
+  if (current !== initial || current?.games !== previous) return null;
   const stale =
     initial?.region === region &&
     previous.length &&
@@ -1472,13 +1555,35 @@ async function updatePlayer(id, region) {
         ),
     data,
   );
-  if (data.stored === false) return id + " · local copy only";
-  if (missing) return id + " · older games pending";
-  return stale
-    ? id + " · kept newer saved games"
-    : partial
-      ? id + " · partial update"
-      : "";
+  if (data.stored === false) return "local copy only";
+  if (missing) return "older games pending";
+  return stale ? "kept newer saved games" : partial ? "partial update" : "";
+}
+async function checkedUpdate(id, region) {
+  const find = () =>
+    roster.find((p) => p.id.toLowerCase() === id.toLowerCase());
+  const p = find();
+  const before = p?.games;
+  const request = { busy: true };
+  if (p) checks.set(p, request);
+  try {
+    const note = await updatePlayer(id, region);
+    const current = find();
+    if (!current || note === null) return;
+    const added = Math.max(0, current.games.length - (before?.length ?? 0));
+    checks.set(current, {
+      issue: !!note,
+      message: note || (added ? `${added} added` : "Checked"),
+      time: Date.now(),
+    });
+    return note;
+  } catch (error) {
+    if (p && p.games === before && checks.get(p) === request)
+      checks.set(p, { issue: true, message: "Check failed", time: Date.now() });
+    throw error;
+  } finally {
+    if (p && checks.get(p) === request) checks.delete(p);
+  }
 }
 async function syncAll(automatic = false) {
   if (syncing) return;
@@ -1486,52 +1591,71 @@ async function syncAll(automatic = false) {
   if (!targets.length) return;
   const msg = automatic ? null : $("#msg");
   if (msg) msg.textContent = "Refreshing…";
-  const before = roster.map((p) => p.games);
   syncing = true;
-  renderSync();
-  if ($("#syncBar")) lucide.createIcons({ root: $("#syncBar") });
-  try {
-    const results = await Promise.allSettled(
-      targets.map((p) => updatePlayer(p.id, p.region)),
-    );
-    const notes = results
-      .map((r, i) =>
-        r.status === "fulfilled"
-          ? r.value
-          : targets[i].id + " · refresh failed",
-      )
-      .filter(Boolean);
-    syncStatus = notes.join(" / ") || "Checked " + timeLabel(Date.now());
-    if (msg) msg.textContent = syncStatus;
-  } finally {
-    syncing = false;
+  let painted = roster.map((p) => p.games);
+  let count = 0,
+    timer;
+  function flush() {
+    timer = undefined;
     if (
-      before.length !== roster.length ||
-      roster.some((p, i) => before[i] !== p.games) ||
+      painted.length !== roster.length ||
+      roster.some((p, i) => painted[i] !== p.games) ||
       renderedDay !== new Date().toDateString() ||
-      (page === 4 && !currentSession)
+      (!syncing && page === 4 && !currentSession)
     ) {
+      painted = roster.map((p) => p.games);
       redrawMatches();
-    } else if ($("#syncBar")) {
-      renderSync();
-      lucide.createIcons({ root: $("#syncBar") });
+      if (syncing) openLinkedView(true);
+    } else showCheckProgress();
+  }
+  const progress = () => `Checking ${count} of ${targets.length}`;
+  syncProgress = progress();
+  const jobs = targets.map(async (p) => {
+    try {
+      return await checkedUpdate(p.id, p.region);
+    } finally {
+      count++;
+      syncProgress = progress();
+      // Coalesce nearly simultaneous checks, but publish new games before
+      // a slower provider or a long archive backfill finishes.
+      timer ??= setTimeout(flush, 350);
     }
+  });
+  showCheckProgress();
+  try {
+    await Promise.allSettled(jobs);
+    syncStatus = "Checked " + timeLabel(Date.now());
+    if (msg?.isConnected)
+      msg.textContent = roster.some((p) => checks.get(p)?.issue)
+        ? "Check individual players below."
+        : syncStatus;
+  } finally {
+    clearTimeout(timer);
+    syncing = false;
+    flush();
   }
 }
 async function sync(i) {
   const [id, region] = i < 0 ? fields() : [roster[i].id, roster[i].region];
   const msg = $("#msg");
   msg.textContent = "Syncing " + id + "…";
+  const submit = $("form button");
+  if (i < 0) submit.disabled = true;
   try {
-    const note = await updatePlayer(id, region);
-    syncStatus = note;
+    const request = checkedUpdate(id, region);
+    paintChecks();
+    const note = await request;
+    syncStatus = "";
     redrawMatches();
     if (msg.isConnected && dialog.open) {
-      manage();
-      $("#msg").textContent = note || "Synced " + id + ".";
+      if (i < 0 && id === fields()[0] && region === fields()[1]) manage();
+      $("#msg").textContent = note ? id + " · " + note : "Synced " + id + ".";
     }
   } catch (e) {
     msg.textContent = e.message;
+    showCheckProgress();
+  } finally {
+    if (i < 0) submit.disabled = false;
   }
 }
 async function share() {
@@ -1862,7 +1986,13 @@ if (location.hash)
   } catch {}
 // Show saved results immediately and check for new games on every visit.
 openLinkedView(true);
-syncAll(true).then(() => openLinkedView());
+const firstSync = syncAll(true);
+if (warmStart) {
+  Promise.all([firstSync, snapshotRequest]).then(([, snapshot]) => {
+    if (applySnapshot(snapshot)) redrawMatches();
+    openLinkedView();
+  });
+} else firstSync.then(() => openLinkedView());
 window.addEventListener("pageshow", (e) => {
   if (e.persisted && !sample) syncAll(true);
 });
