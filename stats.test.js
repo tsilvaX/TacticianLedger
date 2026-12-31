@@ -1,6 +1,6 @@
 import { pose } from "./motion.js";
 import { resident } from "./residents.js";
-import { assignTitles, board } from "./titles.js";
+import { assignTitles, board, titleRace } from "./titles.js";
 import {
   publicMatches,
   rankedRating,
@@ -483,4 +483,41 @@ test("steady refresh preserves the current model but corrections and LP changes 
   now.games[1].units[0].tier = 3;
   assert(!samePlayerUpdate(p, now));
   assert(!samePlayerUpdate(undefined, now));
+});
+test("exclusive standings reconcile qualifying matches, eligibility and tiebreaks", () => {
+  const player = (id, places) =>
+    stats({
+      id,
+      games: places.map((placement, i) => ({
+        time: 100 - i,
+        mid: id + i,
+        placement,
+        level: 7,
+        units: [],
+        traits: [],
+        gold_left: null,
+      })),
+    });
+  const people = [
+    player("B", [1, 8, 7]),
+    player("A", [1, 8, 5]),
+    player("Z", [8, 5, 5]),
+    player("Starter", [8, 8]),
+  ];
+  const { exclusive } = assignTitles(people, awards);
+  const i = exclusive.findIndex((t) => t.name === "Alt + F8");
+  const race = titleRace(people, i);
+  assert.deepEqual(
+    race.map((r) => r.player.id),
+    ["Z", "A", "B", "Starter"],
+  );
+  assert.equal(race.at(-1).eligible, false);
+  assert.equal(exclusive[i].holders[0], race[0].player);
+  assert.deepEqual(
+    race[0].hits.map((g) => g.mid),
+    ["Z0"],
+  );
+  const gold = exclusive.findIndex((t) => t.name === "Generational Wealth");
+  assert(!exclusive[gold].holders.length);
+  assert(titleRace(people, gold).every((r) => r.value === null && !r.eligible));
 });

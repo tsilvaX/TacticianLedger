@@ -139,35 +139,38 @@ const specials = [
   ],
   ["No Scout No Pivot", "Most games on one build", "eye-off", null],
 ];
-export function exclusiveAwards(players) {
-  return specials.map(([name, rule, icon, score, suffix = ""]) => {
-    const candidates = players
-      .filter((p) => p.n >= 3)
-      .map((player) => {
-        const games = score ? player.games : (player.builds[0]?.hits ?? []);
-        const scores = score ? games.map(score) : [];
-        const value = scores.some((v) => v == null)
-          ? null
-          : score
-            ? scores.reduce((v, n) => v + n, 0)
-            : games.length;
-        const last = games.find((g) => !score || score(g) > 0)?.time ?? 0;
-        return { player, value, last };
-      })
-      .filter((x) => x.value > 0 && (score || x.value >= 2));
-    // Deterministic across tabs and squad order, even for the same shared game.
-    candidates.sort(
+// The same evidence drives the holder, the race display and profile drill-downs.
+export function titleRace(players, index) {
+  const [, , , score, suffix = ""] = specials[index];
+  return players
+    .map((player) => {
+      const best = player.builds[0];
+      const games = score ? player.games : (best?.hits ?? []);
+      const scores = score ? games.map(score) : games.map(() => 1);
+      const hits = games.filter((_, i) => scores[i] > 0);
+      const missing = scores.some((v) => v == null);
+      const value = missing ? null : scores.reduce((a, b) => a + b, 0);
+      const eligible = player.n >= 3 && value >= (score ? 1 : 2);
+      const last = hits[0]?.time ?? 0;
+      const detail = missing
+        ? "Incomplete data"
+        : String(value) +
+          suffix +
+          (!score && best ? " × " + best.key.name : "");
+      return { player, value, eligible, last, detail, hits };
+    })
+    .sort(
       (x, y) =>
-        y.value - x.value ||
+        Number(y.eligible) - Number(x.eligible) ||
+        (y.value ?? -1) - (x.value ?? -1) ||
         y.last - x.last ||
         (x.player.id < y.player.id ? -1 : 1),
     );
-    const winner = candidates[0];
-    const detail = winner
-      ? winner.value +
-        suffix +
-        (score ? "" : " × " + winner.player.builds[0].key.name)
-      : "";
+}
+export function exclusiveAwards(players) {
+  return specials.map(([name, rule, icon], index) => {
+    const winner = titleRace(players, index).find((r) => r.eligible);
+    const detail = winner?.detail ?? "";
     const title = {
       key: "exclusive:" + icon,
       name,

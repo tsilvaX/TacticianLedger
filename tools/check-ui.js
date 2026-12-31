@@ -150,6 +150,16 @@ try {
   assert.match((await download).suggestedFilename(), /\.png$/);
   await close();
   await click("nav button:nth-child(3)");
+  await p.fill("#awardQuery", "Alt + F8");
+  assert.equal(await p.locator(".titleCard:visible").count(), 1);
+  await click(".race-open:visible");
+  assert.match(await p.locator(".race-history").innerText(), /34 games/);
+  await click(".race-history");
+  const places = await p.locator("dialog .game .place").allInnerTexts();
+  assert.equal(places.length, 12);
+  assert(places.every((s) => s === "8"));
+  await close();
+  await p.fill("#awardQuery", "");
   await click(".segmented button:nth-child(3)");
   assert.equal(await p.locator(".records>.card").count(), 9);
   assert.deepEqual(errors, []);

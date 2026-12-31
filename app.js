@@ -31,7 +31,7 @@ import { startMotion } from "./motion.js";
 import { mascot, resident, characterArt, buildSheet } from "./residents.js";
 import { bedroom } from "./room.js";
 import { catalog } from "./catalog.js";
-import { assignTitles, championId } from "./titles.js";
+import { assignTitles, championId, titleRace } from "./titles.js";
 import {
   demo,
   stats,
@@ -507,6 +507,111 @@ function renderSync() {
     .join("");
   bar.innerHTML = `<span class="sync-times">${note}</span>${page === 0 && players.length ? `<button class="jump-history" onclick="jumpHistory()">${icon("scroll-text")}History</button>` : ""}<button class="refresh" onclick="syncAll()" ${syncing ? "disabled" : ""}>${icon("refresh-cw")}${syncing ? "Refreshing…" : "Refresh"}</button>`;
 }
+
+let awardQuery = "";
+function awardMatches(t) {
+  const query = awardQuery.toLowerCase().trim().split(/\s+/);
+  const text = [t.name, t.rule, t.kind, ...t.holders.map((p) => p.id)]
+    .join(" ")
+    .toLowerCase();
+  return query.every((word) => text.includes(word));
+}
+function filterTitles(input) {
+  awardQuery = input.value;
+  const list = titleView === "Exclusive" ? winners.exclusive : winners.shared;
+  let n = 0;
+  for (const card of document.querySelectorAll(".titleCard")) {
+    const t = list[Number(card.dataset.award)];
+    card.hidden = !awardMatches(t);
+    if (!card.hidden) n++;
+  }
+  $("#awardCount").textContent = n + " / " + list.length;
+  $("#noTitles").hidden = n !== 0;
+}
+function awardLibrary(list, exclusive) {
+  const found = list.filter(awardMatches).length;
+  const hint = exclusive
+    ? "3+ games · Ties go to the latest qualifying game, then Riot ID."
+    : "3+ games · Showing everyone who qualified.";
+  return `<div class="award-tools">
+      <div class="match-search">${icon("search")}<input id="awardQuery" type="search" maxlength="90" placeholder="Title, player or rule" aria-label="Search titles" value="${esc(awardQuery)}" oninput="filterTitles(this)"></div>
+      <span id="awardCount" role="status">${found} / ${list.length}</span>
+      <span>${hint}</span></div>
+    <div id="noTitles" class="history-empty" ${found ? "hidden" : ""}>${list.length ? "No matching titles." : "No shared titles earned yet."} ${list.length ? ' <button onclick="clearTitleSearch()">Clear search</button>' : ""}</div>
+    <div class="grid award-grid">
+    ${list
+      .map((t, index) => {
+        const detail = (p) => p.titles.find((x) => x.key === t.key)?.detail;
+        const contents = t.holders
+          .map(
+            (p) =>
+              `<button class="award-owner" onclick="profile(${players.indexOf(p)},0)" title="View titles for ${esc(p.id)}">${avatar(p)}<b>${name(p)}</b><span>${esc(detail(p))}</span></button>`,
+          )
+          .join("");
+        return `<div class="card titleCard" data-award="${index}" style="--accent:${exclusive ? "#ffda74" : tint[t.kind]}" ${awardMatches(t) ? "" : "hidden"}>
+        <div class="badgeLabel">${icon(t.icon)}${exclusive ? "Exclusive" : t.kind}
+        ${exclusive ? `<button class="race-open" onclick="openTitleRace(${index})" aria-label="Standings for ${esc(t.name)}">Standings ${icon("chevron-right")}</button>` : ""}</div>
+        <h2>${esc(t.name)}</h2><div class="title-rule">${esc(t.rule)}</div><hr>
+        ${contents || '<span class="unclaimed">Unclaimed</span>'}</div>`;
+      })
+      .join("")}</div>`;
+}
+function openTitleRace(index) {
+  const t = winners.exclusive[index];
+  const race = titleRace(players, index);
+  const first = race.find((r) => r.eligible);
+  const tied =
+    first && race.filter((r) => r.eligible && r.value === first.value);
+  const equalTime =
+    tied && tied.filter((r) => r.last === first.last).length > 1;
+  const note = !first
+    ? "Unclaimed"
+    : tied.length > 1
+      ? `Tie decided by ${equalTime ? "Riot ID" : "most recent qualifying match"}`
+      : "Current holder";
+  const rows = race
+    .map((r) => {
+      const { player: p, eligible, hits, value, last, detail } = r;
+      const i = players.indexOf(p);
+      const holder = r === first;
+      const reason =
+        p.n < 3
+          ? "Needs 3 games"
+          : value == null
+            ? "Some games are missing this stat"
+            : value === 0
+              ? "No qualifying games"
+              : !eligible
+                ? "Needs two games on one build"
+                : holder
+                  ? note
+                  : value === first.value
+                    ? "Tied on score"
+                    : `${first.value - value} behind`;
+      return `<div class="race-row ${holder ? "leading" : ""}">
+        <button class="race-profile" onclick="profile(${i},0)">${avatar(p)}<span>${name(p)}<sub>${reason}</sub></span></button>
+        <strong>${holder ? icon("crown") : ""}${esc(detail)}</strong>
+        <div class="race-progress"><span style="width:${first && value ? Math.min(100, (100 * value) / first.value) : 0}%"></span></div>
+        ${hits.length ? `<button class="race-history" onclick="titleGames(${index},${i})">${hits.length} ${hits.length === 1 ? "game" : "games"} ${icon("chevron-right")}</button>` : ""}
+        ${last && hits.length ? `<sub>Latest · ${dateLabel(last)}</sub>` : ""}
+      </div>`;
+    })
+    .join("");
+  modal(
+    icon(t.icon) + esc(t.name),
+    `<div class="race-rule" data-race="${index}">${esc(t.rule)}<sub>At least three games per player. The latest qualifying game breaks ties, followed by Riot ID.</sub></div>${rows}`,
+  );
+}
+function titleGames(index, i) {
+  profile(i, 3, false, {
+    ...filters(),
+    focus: {
+      race: index,
+      label: winners.exclusive[index].name,
+    },
+  });
+}
+
 function awardsView() {
   const exclusive = titleView === "Exclusive";
   const list = exclusive ? winners.exclusive : winners.shared;
@@ -516,18 +621,7 @@ function awardsView() {
      ? views.recordBook(insight, players)
      : titleView === "Set 19 builds"
        ? buildLibrary()
-       : `<div class="caption rules">${exclusive ? "One holder per title · 3+ games · Ties go to the latest qualifying game, then Riot ID." : "Everyone who meets the rule qualifies · 3+ games · Showing earned titles."}</div>
- <div class="grid">${
-   list
-     .map(
-       (
-         t,
-       ) => `<div class="card titleCard" style="--accent:${t.exclusive ? "#ffda74" : tint[t.kind]}">
- <div class="badgeLabel">${icon(t.icon)}${t.exclusive ? "Exclusive" : t.kind}</div><h2>${esc(t.name)}</h2>${esc(t.rule)}<hr>
- ${t.holders.map((p) => `<button onclick="profile(${players.indexOf(p)})">${avatar(p)}${name(p)}<span>${esc(p.titles.find((x) => x.key === t.key).detail)}</span></button>`).join("") || "Unclaimed"}</div>`,
-     )
-     .join("") || "No shared titles earned yet."
- }</div>`
+       : awardLibrary(list, exclusive)
  }
  `;
 }
@@ -798,6 +892,11 @@ function profile(i, tab = 4, expand = false, historyState = filters()) {
   openProfile = { id: p.id, tab };
   if (tab === 3) {
     profileHistory = historyState;
+    const focus = historyState.focus;
+    if (focus?.race != null) {
+      const [candidate] = titleRace([p], focus.race);
+      focus.mids = new Set(candidate.hits.map((game) => game.mid));
+    }
     historyUI.bind(
       dialog.querySelector(".profile-history"),
       profileHistory,
@@ -1267,11 +1366,12 @@ function redrawMatches() {
   );
   const search = $("#find")?.value;
   const active = document.activeElement;
+  const searchId = ["find", "awardQuery"].includes(active?.id) && active.id;
   const field =
     active?.closest(".history-tools") &&
     (active.closest("dialog") ? "dialog" : "#receipts");
   const caret =
-    field && active.type === "search"
+    (searchId || field) && active.type === "search"
       ? [active.selectionStart, active.selectionEnd]
       : null;
   draw(true);
@@ -1279,7 +1379,11 @@ function redrawMatches() {
     $("#find").value = search;
     filterBuilds(search);
   }
-  if (dialog.open && openProfile) {
+  const race = dialog.querySelector(".race-rule")?.dataset.race;
+  if (dialog.open && race != null) {
+    openTitleRace(Number(race));
+    dialog.scrollTop = scroll;
+  } else if (dialog.open && openProfile) {
     const i = players.findIndex((p) => p.id === openProfile.id);
     if (i !== -1)
       profile(i, openProfile.tab, !!$(".title-archive[open]"), profileHistory);
@@ -1291,7 +1395,11 @@ function redrawMatches() {
     else dialog.close();
     dialog.scrollTop = scroll;
   }
-  if (field) {
+  if (searchId) {
+    const target = document.getElementById(searchId);
+    target?.focus({ preventScroll: true });
+    if (caret) target?.setSelectionRange(...caret);
+  } else if (field) {
     const target = $(
       field +
         " .history-tools " +
@@ -1689,6 +1797,15 @@ Object.assign(window, {
   showLineup,
   motionToggle: motion.toggle,
   viewAwards,
+  filterTitles,
+  clearTitleSearch: () => {
+    const input = $("#awardQuery");
+    input.value = "";
+    filterTitles(input);
+    input.focus();
+  },
+  openTitleRace,
+  titleGames,
   filterBuilds,
   pin,
   challenge,

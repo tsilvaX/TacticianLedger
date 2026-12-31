@@ -95,9 +95,11 @@ export function matchFilter(state, saved) {
       if (!pair && !qualifies(game, state.outcome)) return false;
       if (
         state.focus &&
-        !player[state.focus.group]
-          ?.find((r) => r.key === state.focus.key)
-          ?.hits.includes(game)
+        !(state.focus.mids
+          ? state.focus.mids.has(mid)
+          : player[state.focus.group]
+              ?.find((r) => r.key === state.focus.key)
+              ?.hits.includes(game))
       )
         return false;
       if (!words.length) return true;

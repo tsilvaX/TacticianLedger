@@ -52,6 +52,8 @@ The home page links to the latest session. Click a placement or highlight to ope
 
 ## Activity and rivalries
 
+Search Awards by title, rule or holder. Standings on an exclusive title shows the contenders, score, tie resolution and qualifying games for the selected window. Open a player's game count to inspect those boards. Missing gold readings in bottom-four games disqualify that player from the gold title for that window.
+
 Activity reconstructs title changes and streaks by replaying up to 70 matches per player, grouping shared matches before scoring the rolling last 20. The feed covers the latest 48 lobbies and podium history the last 30. LP history uses observed rank boundaries. The next ranked game's starting LP can supply a missing end reading. Missing changes stay blank and normal games are excluded. Public history can have gaps.
 
 On the leaderboard, select average placement for the distribution chart or either percentage to inspect the matching games. The profile Stats view compares the selected last N games with the preceding N in that queue when both are complete. It only sums LP with a known change for every ranked game. The streak is limited to the selected games.
