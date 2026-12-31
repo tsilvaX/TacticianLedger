@@ -75,7 +75,8 @@ function fill(id, html) {
   node.innerHTML = html;
   lastMarkup.set(node, html);
 }
-const pins = new Set(recall("pins") || []);
+const cachedPins = recall("pins");
+const pins = new Set(Array.isArray(cachedPins) ? cachedPins : []);
 let wanted =
   new URL(location.href).searchParams.get("comp") ||
   recall("comp") ||
@@ -125,6 +126,102 @@ const gear = (keys) =>
   keys
     .map((id) => `<span class="item" ${info(itemName(id))}>${img(id)}</span>`)
     .join("");
+
+// Keep a holder fixed while comparing offers against their equipped items.
+let locks = [];
+let lockedUnit = "";
+const lockIcon = svg("M5 10h14v11H5zM8 10V6a4 4 0 0 1 8 0v4M12 14v3");
+function clearLocks() {
+  locks = [];
+  lockedUnit = "";
+  if ($("lockDialog").open) $("lockDialog").close();
+}
+function toggleLock(key, index = -1) {
+  if (index >= 0) locks.splice(index, 1);
+  else {
+    if (!trioList?.player || catalog.items[key]?.type !== "craftables") return;
+    if (locks.length === 2) return openLocks();
+    locks.push(key);
+  }
+  if (!locks.length) inspected = lockedUnit;
+  lockedUnit = locks.length ? trioList.player.id : "";
+  renderRanking();
+  if ($("lockDialog").open) {
+    $("lockQuery").value = "";
+    if (locks.length === 2) $("lockDialog").close();
+    else {
+      paintLocks();
+      $("lockQuery").focus();
+    }
+  }
+}
+function lockSlots() {
+  return locks
+    .map(
+      (k, i) =>
+        `<button class="item equipped" data-unlock="${i}" aria-label="Unlock ${esc(itemName(k))}" title="Remove ${esc(itemName(k))}">${img(k)}<span>×</span></button>`,
+    )
+    .join("");
+}
+function gearChoices(keys) {
+  return keys
+    .map((k) =>
+      catalog.items[k].type === "craftables"
+        ? `<button class="item keep" data-keep="${k}" aria-label="Lock ${esc(itemName(k))}" ${info(itemName(k), "Keep this item in every trio")}>${img(k)}</button>`
+        : gear([k]),
+    )
+    .join("");
+}
+function paintLocks() {
+  const pool = Object.keys(catalog.items)
+    .filter((k) => catalog.items[k].type === "craftables")
+    .sort((a, b) => itemName(a).localeCompare(itemName(b)));
+  const results = matchItems(catalog.items, pool, $("lockQuery").value);
+  $("lockTitle").textContent =
+    name(trioList.player.id) + " · Items already built";
+  $("lockState").innerHTML =
+    `<span class="gear">${lockSlots()}</span><span>${locks.length === 2 ? "Remove a lock to change items" : "Keep up to two items in every trio"}</span>`;
+  $("unlockAll").disabled = !locks.length;
+  $("craftGrid").innerHTML =
+    results
+      .map(
+        (k) =>
+          `<button data-keep="${k}" ${locks.length === 2 ? "disabled" : ""} title="${esc(itemName(k))}">${img(k)}<span>${esc(itemName(k))}</span></button>`,
+      )
+      .join("") || "<span>No matching items</span>";
+}
+function openLocks() {
+  if (!trioList?.player) return;
+  $("tip").hidden = true;
+  $("lockQuery").value = "";
+  paintLocks();
+  $("lockDialog").showModal();
+  $("lockQuery").focus();
+}
+$("lockQuery").oninput = paintLocks;
+$("lockQuery").onkeydown = (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    $("craftGrid").querySelector("button:enabled")?.click();
+  }
+};
+$("lockDialog").addEventListener("click", (e) => {
+  const button = e.target.closest("button");
+  if (!button) return;
+  const { keep, unlock } = button.dataset;
+  if (keep) toggleLock(keep);
+  if (unlock !== undefined) toggleLock(null, +unlock);
+});
+$("lockDialog").onclose = () =>
+  $("base").querySelector("[data-lock]")?.focus({ preventScroll: true });
+$("unlockAll").onclick = unlockAll;
+function unlockAll() {
+  inspected = lockedUnit;
+  clearLocks();
+  renderRanking();
+}
+$("applyLocks").onclick = () => $("lockDialog").close();
+
 const ranked = () =>
   [...catalog.comps].sort(
     (a, b) => tierOrder.indexOf(a.tier) - tierOrder.indexOf(b.tier),
@@ -525,13 +622,19 @@ function renderRanking() {
   // Ranking and comparing items never imposes an item on the trio list.
   const chosen = selected ? all.find((x) => x.key === selected) : null;
   const id =
-    inspected || chosen?.id || focus || units()[0]?.id || boards()[0].id;
+    inspected ||
+    lockedUnit ||
+    chosen?.id ||
+    focus ||
+    units()[0]?.id ||
+    boards()[0].id;
   const key = normal ? "" : chosen?.key || "";
   $("offerTitle").textContent = picked
     ? "Your options · " + offers.length + "/4"
     : "Top matches";
   fill("scope", options(focus, true));
-  $("clear").disabled = !focus && !picked && !selected && !normal && !inspected;
+  $("clear").disabled =
+    !focus && !picked && !selected && !normal && !inspected && !lockedUnit;
   $("choice").style.setProperty("--slots", picked ? top.length : 4);
   fill(
     "ranking",
@@ -552,7 +655,7 @@ function renderRanking() {
       '<p class="empty">No published matches for this unit. Select an item above to check its builds.</p>',
   );
   for (const x of top) if (x.fit) requestUnit(x.id);
-  if (!chosen?.fit && !inspected && !focus && key) {
+  if (!chosen?.fit && !inspected && !lockedUnit && !focus && key) {
     renderBuilds(id, key, true);
   } else {
     requestUnit(id);
@@ -565,6 +668,7 @@ function renderBuilds(id, key, noFit = false) {
     sort: $("sort").value,
     min: Number($("min").value),
     all: $("all").checked,
+    locked: locks,
   };
   const data = stats[id];
   const rows = builds(catalog, data, player, key, settings);
@@ -576,7 +680,8 @@ function renderBuilds(id, key, noFit = false) {
     "base",
     noFit
       ? ""
-      : `<span>Guide build</span><div class="gear">${gear(player.gear) || "No items assigned"}</div><span class="sub">${esc(player.gear.map(shortItem).join(" · "))}</span>`,
+      : `<span>Guide build</span><div class="gear">${gearChoices(player.gear) || "—"}</div><span class="sub">${esc(player.gear.map(shortItem).join(" · "))}</span>
+    <div class="held"><span class="gear">${lockSlots()}</span><button data-lock aria-haspopup="dialog" aria-label="Lock crafted items" title="Keep items already built on ${esc(name(id))}">${lockIcon}${locks.length ? `${locks.length}/2` : "Lock items"}</button></div>`,
   );
   $("regular").hidden = !selected;
   $("regular").setAttribute("aria-pressed", normal);
@@ -606,7 +711,9 @@ function renderBuilds(id, key, noFit = false) {
       ? 'Below the game minimum. <button class="link" data-loosen="min">Show smaller samples</button>'
       : extra.length
         ? 'Only special partners found. <button class="link" data-loosen="all">Show all builds</button>'
-        : "No published trios for this combination.";
+        : locks.length
+          ? 'No published trios with these items. <button class="link" data-unlock-all>Clear locks</button>'
+          : "No published trios for this combination.";
   }
   $("totalTrios").textContent = empty ? "" : count(rows.length);
   const identity = [
@@ -617,6 +724,7 @@ function renderBuilds(id, key, noFit = false) {
     settings.min,
     settings.sort,
     settings.all,
+    ...locks,
   ].join("|");
   if (
     trioList?.identity !== identity ||
@@ -676,7 +784,7 @@ function appendTrios(n = 20) {
               ? "None"
               : "—";
       return `<div tabindex="0" class="build" ${info(keys.map(itemName).join(" + "), "Replaces · " + subtitle)}>
-      <div class="gear">${gear(keys)}</div>
+      <div class="gear">${gearChoices(keys)}</div>
       <span class="swap" ${info("Replaces · " + subtitle, keys.map(itemName).join(" + "))}>${out.length > 1 ? `<span class="gear">${gear(out)}</span>` : esc(drop)}</span>
       <b>${average(row).toFixed(2)}</b><span>${((100 * row[2]) / row[0]).toFixed(1)}%</span><span class="${row[0] < 100 ? "thin" : ""}">${count(row[0])}</span>
     </div>`;
@@ -767,6 +875,7 @@ function enterItems(str) {
 }
 
 function choose(slug, scroll = false, match = null) {
+  clearLocks();
   comp = catalog.comps.find((c) => c.slug === slug) || ranked()[0];
   wanted = comp.slug;
   save("comp", wanted);
@@ -816,6 +925,7 @@ $("find").onpaste = (e) => {
   }
 };
 $("clear").onclick = () => {
+  clearLocks();
   focus = "";
   offers = [];
   $("find").value = "";
@@ -823,6 +933,7 @@ $("clear").onclick = () => {
   update();
 };
 function setFocus(id) {
+  if (id !== lockedUnit) clearLocks();
   focus = id;
   resetChoice();
   if (id) requestUnit(id);
@@ -830,6 +941,7 @@ function setFocus(id) {
 }
 $("scope").onchange = (e) => setFocus(e.target.value);
 $("holder").onchange = (e) => {
+  if (lockedUnit !== e.target.value) clearLocks();
   inspected = e.target.value;
   $("builds").scrollTop = 0;
   renderRanking();
@@ -850,6 +962,10 @@ document.querySelector("main").onclick = (e) => {
   const button = e.target.closest("button");
   if (!button) return;
   const a = button.dataset;
+  if (a.lock !== undefined) return openLocks();
+  if (a.unlock !== undefined) return toggleLock(null, +a.unlock);
+  if (a.unlockAll !== undefined) return unlockAll();
+  if (a.keep) return toggleLock(a.keep);
   if (a.comp) return openResult(a.comp);
   if (a.pin) {
     pins.has(a.pin) ? pins.delete(a.pin) : pins.add(a.pin);
@@ -874,6 +990,7 @@ document.querySelector("main").onclick = (e) => {
     if (!offers.includes(a.recommend) && offers.length === 4)
       return message("Deselect one item first.");
     if (!offers.includes(a.recommend)) offers.push(a.recommend);
+    if (lockedUnit !== a.for) clearLocks();
     resetChoice(a.recommend);
     focus = a.for;
     $("find").value = "";
@@ -892,6 +1009,7 @@ document.querySelector("main").onclick = (e) => {
 };
 
 document.addEventListener("keydown", (e) => {
+  if ($("lockDialog").open) return;
   if (finderDialog.open && e.key !== "Escape") return;
   if (finderDialog.open && e.key === "Escape") {
     if (e.target.type === "search" && e.target.value) {
@@ -1145,6 +1263,12 @@ function acceptCatalog(data) {
     offers = offers.filter((k) => specials().includes(k));
     if (!boards().some((p) => p.id === focus)) focus = "";
     if (!boards().some((p) => p.id === inspected)) inspected = "";
+    if (
+      lockedUnit &&
+      (!boards().some((p) => p.id === lockedUnit) ||
+        locks.some((k) => catalog.items[k]?.type !== "craftables"))
+    )
+      clearLocks();
     renderList();
     renderBoard();
     loadCore();

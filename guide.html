@@ -229,6 +229,31 @@
       <dialog id="finderDialog" aria-label="Comp and artifact finder"></dialog>
     </main>
     <div id="tip" role="tooltip" hidden></div>
+    <dialog id="lockDialog" aria-labelledby="lockTitle">
+      <div class="title">
+        <h2 id="lockTitle">Items already built</h2>
+        <form method="dialog">
+          <button class="icon" aria-label="Close item picker">✕</button>
+        </form>
+      </div>
+      <div class="lock-content">
+        <div id="lockState"></div>
+        <label class="search"
+          ><input
+            type="search"
+            id="lockQuery"
+            aria-label="Find a crafted item"
+            placeholder="Find a crafted item"
+            autocomplete="off"
+            spellcheck="false"
+        /></label>
+        <div id="craftGrid"></div>
+        <div id="lockActions">
+          <button id="unlockAll" class="link">Clear locks</button
+          ><button id="applyLocks">Done</button>
+        </div>
+      </div>
+    </dialog>
     <dialog id="details">
       <div class="title">
         <h2>Data &amp; ranking</h2>

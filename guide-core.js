@@ -133,7 +133,7 @@ export function builds(
   stats,
   player,
   key,
-  { min = 100, sort = "avg", all = false } = {},
+  { min = 100, sort = "avg", all = false, locked = [] } = {},
 ) {
   if (!stats || stats.unit !== player.id || stats.patch !== catalog.patch)
     return [];
@@ -146,6 +146,7 @@ export function builds(
     )
       continue;
     const others = removedItems(gear, key ? [key] : []);
+    if (locked.length && removedItems(locked, others).length) continue;
     if (!all && !others.every((id) => catalog.items[id].type === "craftables"))
       continue;
     const out = removedItems(player.gear, gear);

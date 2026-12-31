@@ -112,6 +112,46 @@ try {
   const standardCount = await page.innerText("#totalTrios");
   await click("[data-inspect=" + keys[0] + "]");
   await expectItem(keys[0]);
+  const partner = page
+    .locator("#builds .build")
+    .first()
+    .locator(".gear")
+    .first()
+    .locator("[data-keep]")
+    .first();
+  const equipped = await partner.getAttribute("data-keep");
+  await partner.click();
+  assert.equal(
+    await page.locator(".held img").getAttribute("data-id"),
+    equipped,
+  );
+  assert(await page.locator("#builds .build").count());
+  assert(
+    await page
+      .locator("#builds .build")
+      .evaluateAll(
+        (rows, key) =>
+          rows.every((r) =>
+            Array.from(
+              r.querySelectorAll(".gear:first-child [data-keep]"),
+            ).some((b) => b.dataset.keep === key),
+          ),
+        equipped,
+      ),
+  );
+  await click("#base [data-lock]");
+  const picker = page.locator("#lockQuery");
+  const topY = (await picker.boundingBox()).y;
+  await picker.fill("Deathcap");
+  assert.equal((await picker.boundingBox()).y, topY);
+  await picker.press("Enter");
+  assert.equal(await page.locator("#lockDialog").isVisible(), false);
+  assert.equal(await page.locator(".held [data-unlock]").count(), 2);
+  await page.selectOption("#holder", "DA_Jinx19");
+  assert.equal(await page.locator(".held [data-unlock]").count(), 0);
+  await page.selectOption("#holder", "DA_Yuumi19");
+  await expectItem(keys[0]);
+  console.log("Verified item locks and changing holders");
   await click("#regular");
   assert.equal(await page.innerText("#totalTrios"), standardCount);
   const n = Number(await page.innerText("#totalTrios"));

@@ -2100,3 +2100,161 @@ body.resizing #ranking {
     transition: height 0.15s ease-out;
   }
 }
+/* Equipped items share the guide build row so filtering keeps the table in place. */
+#base {
+  gap: 7px;
+}
+#base .sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+#base > .gear {
+  flex: none;
+}
+.held,
+[data-lock],
+#lockState,
+#lockActions,
+#craftGrid button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.held {
+  margin-left: auto;
+  flex: none;
+}
+.held .gear {
+  gap: 4px;
+}
+[data-lock] {
+  color: #c2affe;
+  font-size: 12px;
+  white-space: nowrap;
+  border: 1px solid #524774;
+  border-radius: 5px;
+  padding: 3px 6px;
+  line-height: 16px;
+  gap: 4px;
+}
+[data-lock] svg {
+  width: 13px;
+  height: 13px;
+}
+[data-lock]:hover {
+  background: var(--active);
+}
+.item.keep:hover,
+.item.equipped {
+  outline: 1px solid var(--primary);
+  outline-offset: 1px;
+}
+.item.equipped {
+  overflow: visible;
+  position: relative;
+}
+.item.equipped span {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  padding: 0;
+  background: #231c34;
+  color: #fff;
+  font-size: 11px;
+  line-height: 11px;
+  width: 12px;
+  height: 12px;
+  border-radius: 100%;
+}
+#lockDialog {
+  width: min(570px, 96vw);
+}
+#lockDialog[open] {
+  display: flex;
+  flex-direction: column;
+  height: min(86dvh, 735px);
+  overflow: hidden;
+}
+#lockDialog .title {
+  flex: none;
+  min-height: 46px;
+}
+#lockDialog .title h2 {
+  font-size: 15px;
+}
+.lock-content {
+  padding: 12px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+#lockState {
+  color: var(--sub);
+  font-size: 13px;
+  min-height: 29px;
+}
+#lockState .gear {
+  --size: 28px;
+  gap: 7px;
+}
+#lockState .gear:empty {
+  display: none;
+}
+.lock-content .search {
+  flex: none;
+  min-height: 36px;
+}
+#craftGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  flex: 1;
+  min-height: 0;
+  align-content: start;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+#craftGrid button {
+  font-size: 12px;
+  padding: 6px;
+  border-radius: 5px;
+  text-align: left;
+}
+#craftGrid button:disabled {
+  opacity: 0.5;
+}
+#craftGrid button:hover:enabled {
+  background: var(--hover);
+}
+#craftGrid img {
+  width: 27px;
+  height: 27px;
+  flex: none;
+  border-radius: 4px;
+}
+#lockActions {
+  justify-content: space-between;
+}
+#applyLocks {
+  background: var(--active);
+  color: #e4d9ff;
+  border: 1px solid #635398;
+  border-radius: 5px;
+  padding: 6px 16px;
+}
+@media (max-width: 510px) {
+  #craftGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #lockQuery {
+    font-size: 16px;
+  }
+  #base .sub {
+    display: none;
+  }
+}

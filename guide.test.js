@@ -258,3 +258,28 @@ test("every finder match is supported by the Academy comp or item/unit data", ()
   }
   assert.ok(n > 0);
 });
+test("already-built item locks respect every copy and do not invent unsampled trios", () => {
+  const rows = (locked, opts = {}) =>
+    builds(fixture, stats, player, key, { locked, ...opts });
+  assert.equal(rows(["jg", "staff"]).length, 1);
+  assert.deepEqual(rows(["staff"])[0].gear, [key, "jg", "staff"]);
+  assert.equal(rows(["jg", "jg"]).length, 0);
+  const double = {
+    ...stats,
+    trios: [...stats.trios, [[key, "jg", "jg"], 115, 459, 55]],
+  };
+  assert.equal(
+    builds(fixture, double, player, key, { locked: ["jg", "jg"] }).length,
+    1,
+  );
+  assert.equal(rows(["buff"]).length, 0);
+  assert.equal(rows(["buff"], { min: 1 }).length, 1);
+  assert.equal(
+    builds(fixture, stats, player, "", { locked: ["jg", "staff"] }).length,
+    0,
+  );
+  assert.equal(
+    builds(fixture, stats, player, "", { locked: ["buff", "jg"] }).length,
+    1,
+  );
+});
