@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#10141c" />
+    <title>Anvil · Tactician Ledger</title>
+    <link rel="preconnect" href="https://assets.tftacademy.com" />
+    <link
+      rel="preload"
+      href="/dm-sans.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/guide.css" />
+    <script type="module" src="/guide.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <a class="brand" href="/" aria-label="Tactician Ledger home">
+          <svg viewBox="0 0 24 24">
+            <path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" />
+          </svg>
+          <b>Tactician Ledger</b>
+        </a>
+        <a class="back" href="/">Dashboard</a>
+        <h1>
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M2 5h5V3h15v3a6 6 0 0 1-6 6h-1v3l4 3v2H5v-2l5-3v-3C6 11 2 9 2 5Z"
+            /></svg
+          >Anvil
+        </h1>
+        <span id="patch"></span>
+        <button id="status" aria-label="Data status and sources">
+          Checking data
+        </button>
+        <button
+          class="icon"
+          id="refresh"
+          title="Refresh guide and stats"
+          aria-label="Refresh guide and stats"
+        >
+          <svg viewBox="0 0 24 24">
+            <path d="M21 10a9 9 0 1 0-2.3 8M21 4v6h-6" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <div id="initial" role="status">Loading TFT Academy guides…</div>
+    <main hidden>
+      <aside class="panel">
+        <div class="title">
+          <h2>Comps <small id="count"></small></h2>
+          <button
+            class="icon"
+            id="pins"
+            aria-label="Show pinned comps"
+            title="Show pinned comps"
+          ></button>
+        </div>
+        <label class="search"
+          ><svg viewBox="0 0 24 24">
+            <circle cx="10.5" cy="10.5" r="7" />
+            <path d="m16 16 5 5" /></svg
+          ><input
+            type="search"
+            placeholder="Comp or champion"
+            aria-label="Find a comp or champion"
+            id="query"
+            autocomplete="off"
+        /></label>
+        <div id="comps"></div>
+      </aside>
+      <div class="middle">
+        <section id="formation" class="panel">
+          <div class="compact">
+            <select id="compactComp" aria-label="Choose comp"></select
+            ><button id="collapse">Hide board</button>
+          </div>
+          <div id="headline" class="title"></div>
+          <div id="board"></div>
+        </section>
+        <section id="units" class="panel">
+          <div class="title">
+            <h2>Key units</h2>
+            <small id="levels"></small>
+          </div>
+          <div class="unit labels">
+            <span>Champion</span><span>Artifacts</span><span>Radiant</span>
+          </div>
+          <div id="priorities"></div>
+        </section>
+      </div>
+      <div class="right">
+        <section class="panel" id="choice">
+          <div id="tools">
+            <div class="segment">
+              <button data-type="ornns">Artifacts</button
+              ><button data-type="radiants">Radiant</button>
+            </div>
+            <label class="search"
+              ><svg viewBox="0 0 24 24">
+                <circle cx="10.5" cy="10.5" r="7" />
+                <path d="m16 16 5 5" /></svg
+              ><input
+                id="find"
+                aria-label="Find or paste items"
+                type="search"
+                placeholder="Find or paste items"
+                autocomplete="off"
+                spellcheck="false"
+              /><kbd>/</kbd></label
+            >
+          </div>
+          <div id="tiers"></div>
+          <div id="message" role="status" hidden></div>
+          <div class="title" id="offers">
+            <h2 id="offerTitle"></h2>
+            <select id="scope" aria-label="Compare items for"></select
+            ><button class="link" id="clear">Clear</button>
+          </div>
+          <div class="labels pick">
+            <span>Item</span><span>Holder</span><span class="fit">Fit</span
+            ><span>Avg</span><span>Games</span>
+          </div>
+          <div id="ranking"></div>
+        </section>
+        <section id="trios" class="panel">
+          <div class="title">
+            <h2>Item trios</h2>
+            <select id="holder" aria-label="Trio champion"></select>
+            <select id="sort" aria-label="Sort item trios">
+              <option value="avg">Best avg</option>
+              <option value="keep">Fewest swaps</option>
+              <option value="games">Most played</option>
+            </select>
+            <select id="min" aria-label="Minimum games">
+              <option value="100">100+ games</option>
+              <option value="500">500+ games</option>
+              <option value="50">50+ games</option>
+              <option value="1">All samples</option>
+            </select>
+          </div>
+          <div id="base"></div>
+          <div class="filters">
+            <button id="trioKey" class="link"></button>
+            <button class="link" id="regular" aria-pressed="false">
+              Standard builds
+            </button>
+            <label><input id="all" type="checkbox" />All partners</label>
+          </div>
+          <div class="labels build">
+            <span>Build</span><span>Replaces</span><span>Avg</span
+            ><span>Top 4</span><span>Games</span>
+          </div>
+          <div id="builds"></div>
+          <div id="attribution"></div>
+        </section>
+      </div>
+    </main>
+    <div id="tip" role="tooltip" hidden></div>
+    <dialog id="details">
+      <div class="title">
+        <h2>Data &amp; ranking</h2>
+        <form method="dialog">
+          <button class="icon" aria-label="Close">✕</button>
+        </form>
+      </div>
+      <div id="sources"></div>
+    </dialog>
+  </body>
+</html>

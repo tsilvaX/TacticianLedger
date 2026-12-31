@@ -303,7 +303,7 @@ function draw() {
           : "") +
         "</button>",
     )
-    .join("");
+    .join("") + '<button onclick="location.href=\'/anvil\'">' + icon("anvil") + '<span>Anvil</span></button>';
   if (page === 4) {
     const group = findSession(groupList, sessionId);
     currentSession = group ? recap(group) : null;

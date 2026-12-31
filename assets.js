@@ -1,4 +1,8 @@
 export const files = {
+  "/guide.html": "guide.html",
+  "/guide.js": "guide.js",
+  "/guide-core.js": "guide-core.js",
+  "/guide.css": "guide.css",
   "/": "index.html",
   "/snapshot.json": "snapshot.json",
   "/catalog.js": "catalog.js",

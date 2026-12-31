@@ -2,6 +2,16 @@
 
 Set 19 TFT stats for a small NA squad. Run on Node 24 with `npm ci` and `npm start`. Open http://127.0.0.1:3000. Run `npm test` for scoring, migration and data checks. With the local server running, `node tools/check-ui.js` checks history migration, paging and bedroom controls against an isolated fixture. Set `CHROMIUM_PATH` if your Chromium executable is outside `/usr/bin/chromium`. `npm run build` creates static assets in dist. Vercel also serves api/sync.js and api/refresh.js.
 
+## Anvil
+
+Open `/anvil` for the standalone Set 19 item guide. The dashboard links to it without starting a second history sync. Pin a comp, choose Artifacts or Radiant, then click up to four items or press / and paste comma-separated names. Selecting a board unit locks the comparison. The trio panel can inspect another holder independently. Press 1–4 to inspect an offer and Escape to clear. Standard builds removes the required item. Fewest swaps compares exact item counts with the Academy board.
+
+`/api/guide` checks [TFT Academy’s published comps](https://tftacademy.com/tierlist/comps), final board positions, alternatives, unit recommendations and [item tiers](https://tftacademy.com/tierlist/items). Only guides linked on the current tier list qualify. An explicit comp recommendation ranks first, then Academy matches for key units and other board units, then measured key-unit results. Within a group use tier and then lower average placement for samples of at least 100 games.
+
+`/api/guide?unit=DA_Yuumi19` reads [MetaTFT’s unit data](https://www.metatft.com/units). Placement and top four come from the published placement counts for first through eighth for ranked Platinum+ games on the current patch over three days. These are unit-wide results across comps. Single-item rows use one copy of an item. Trio rows require a published combination and cannot be inferred from individual items. A missing sample stays blank. The default filter requires at least 100 games and craftable partners. Both filters can be relaxed.
+
+The browser initially reads a per-champion snapshot or local cache, requests the selected comp’s key units and checks again every five minutes while visible. Server responses use a five-minute Vercel CDN cache and up to five minutes of stale-while-revalidate. A source failure keeps the timestamped fallback. Mismatched patches are never joined. The build splits `guide-seed.json.gz` into per-unit JSON files. Regenerate the fallback with `npm run data:guide` on Node 24. The build and tests run offline.
+
 ## Matches
 
 The default squad is in stats.js. The app immediately displays the bundled snapshot or the browser's saved matches. Every visit and reload checks the squad for new results, skipping manual imports. An open, visible dashboard checks again every three minutes while dialogs are closed. Refresh checks on demand. The sync endpoint and browser bypass caches for current histories. The browser archives every available Set 19 ranked and normal game, newest first. Choose 5, 10, 20, 50, 100, 200 or all games, today, this week starting Monday, or the current catalog patch including hotfixes. Dates use local time. The game limit applies after the queue filter. Short histories use the actual number of games. Empty profiles keep their slot and receive no rank or titles.

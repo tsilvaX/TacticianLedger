@@ -391,7 +391,7 @@ dialog .recap-actions button:not(.dark) {
 .recap-actions span {
   margin-right: auto;
 }
-@media (max-width: 1220px) and (min-width: 1001px) {
+@media (max-width: 1360px) and (min-width: 1001px) {
   nav {
     gap: 2px;
   }
@@ -399,6 +399,10 @@ dialog .recap-actions button:not(.dark) {
     padding: 9px;
     font-size: 13px;
   }
+}
+@media (min-width: 821px) and (max-width: 1150px) {
+  header nav svg { display:none }
+  nav button { padding: 6px }
 }
 @media (max-width: 1100px) {
   .session-layout {
@@ -461,7 +465,7 @@ dialog .recap-actions button:not(.dark) {
 @media (max-width: 700px) {
   nav {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     gap: 2px;
   }
   nav span:has(+ .short-tab) {

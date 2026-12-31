@@ -2,6 +2,9 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { files } from "./assets.js";
 import { sync } from "./api/sync.js";
+import { guideResponse } from "./api/guide.js";
+import { gunzipSync } from "node:zlib";
+let seed;
 createServer(async (req, res) => {
   const { pathname, searchParams: q } = new URL(req.url, "http://localhost");
   const json = (o) => {
@@ -11,6 +14,19 @@ createServer(async (req, res) => {
   };
   try {
     if (pathname === "/api/sync") return json(await sync(q));
+    if (pathname === "/api/guide") {
+      const { status, body } = await guideResponse(q);
+      res.statusCode = status;
+      return json(body);
+    }
+    if (pathname === "/anvil") return res.end(await readFile("guide.html"));
+    const id = pathname.match(/^\/guide-data\/(\w+)\.json$/)?.[1];
+    if (id) {
+      seed ??= JSON.parse(gunzipSync(await readFile("guide-seed.json.gz")));
+      return Object.hasOwn(seed, id)
+        ? json(seed[id])
+        : res.writeHead(404).end();
+    }
     if (!Object.hasOwn(files, pathname)) return res.writeHead(404).end();
     res.setHeader(
       "Content-Type",
