@@ -11,6 +11,7 @@ import {
   offerPath,
   artifactMatches,
   builds,
+  compareTrios,
   coreUnits,
   lineup,
   matchItems,
@@ -180,6 +181,55 @@ test("show real trios with the required item, exact swap, sample and partner fil
     [],
   );
   assert.deepEqual(builds(fixture, undefined, player, key), []);
+});
+test("offer comparison preserves order and uses only published trios for each holder", () => {
+  const data = { [id]: stats };
+  const ranked = recommendations(fixture, comp, data, ["fish", key, "blade"]);
+  const rows = compareTrios(fixture, comp, data, ranked, "");
+  assert.deepEqual(
+    rows.map((r) => r.key),
+    ["blade", key, "fish"],
+  );
+  assert.equal(rows[0].reason, "data");
+  assert.equal(rows[0].player.id, "other");
+  assert.deepEqual(rows[1].best.gear, [key, "jg", "staff"]);
+  assert.equal(rows[1].total, 2);
+  assert.equal(average(rows[1].best.row), 3.6);
+  assert.equal(rows[2].reason, "partners");
+  const all = compareTrios(fixture, comp, data, ranked, id, { all: true });
+  assert.equal(all[0].reason, "missing");
+  assert.equal(all[2].best.row[0], 300);
+  assert.ok(all.every((r) => r.player.id === id));
+  const stale = { [id]: { ...stats, patch: "19.1" } };
+  assert.ok(
+    compareTrios(fixture, comp, stale, ranked, id).every(
+      (r) => r.reason === "data",
+    ),
+  );
+  assert.equal(
+    compareTrios(fixture, comp, data, [{ key, id, fit: "" }], "")[0].reason,
+    "holder",
+  );
+});
+test("comparison and drill-down agree on crafted locks, sample sizes and fewest swaps", () => {
+  const data = { [id]: stats };
+  const ranked = recommendations(fixture, comp, data, [key]);
+  const choice = (settings) =>
+    compareTrios(fixture, comp, data, ranked, id, settings)[0];
+  const locked = ["jg", "buff"];
+  assert.equal(choice({ locked }).reason, "sample");
+  assert.equal(choice({ locked: ["buff", "buff"] }).reason, "locks");
+  assert.equal(choice({ locked, min: 1 }).best.row[0], 6);
+  assert.deepEqual(choice({ sort: "keep" }).best.out, ["buff"]);
+  for (const settings of [
+    { sort: "keep" },
+    { locked, min: 1 },
+    { all: true, sort: "games" },
+  ])
+    assert.deepEqual(
+      choice(settings).best,
+      builds(fixture, stats, player, key, settings)[0],
+    );
 });
 test("artifact discovery matches any selected key and excludes incidental units and statistical guesses", () => {
   const item = { type: "ornns", tier: "S", holders: ["main", "utility"] };

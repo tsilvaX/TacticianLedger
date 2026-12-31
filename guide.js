@@ -1,5 +1,6 @@
 import { setupLayout } from "./guide-layout.js";
 import {
+  compareTrios,
   sharedOffer,
   offerPath,
   tierOrder,
@@ -605,21 +606,162 @@ function renderTiers() {
     })
     .join("");
 }
-function renderRanking() {
-  const picked = offers.length > 0;
+const compareDialog = $("offerCompare");
+let comparisonKeys = [];
+function openComparison() {
+  if (offers.length < 2 || compareDialog.open) return;
+  // Late unit responses may change the ranking. Keep the dialog's shortcuts
+  // and click targets in their original positions while it is open.
+  comparisonKeys = rankOffers(focus).map((row) => row.key);
+  const fixed = lockedUnit || focus;
+  $("compareUnit").innerHTML = options(fixed, true);
+  $("compareUnit").disabled = !!lockedUnit;
+  for (const [source, target] of [
+    ["sort", "compareOrder"],
+    ["min", "compareMin"],
+  ]) {
+    $(target).innerHTML = $(source).innerHTML;
+    $(target).value = $(source).value;
+  }
+  $("compareAll").checked = $("all").checked;
+  $("compareLocks").textContent = locks.length
+    ? "Locked · " + locks.map(shortItem).join(" + ")
+    : "";
+  $("compareComp").textContent = comp.title + " · " + catalog.patch;
+  $("tip").hidden = true;
+  renderComparison();
+  compareDialog.showModal();
+  compareDialog.scrollTop = 0;
+}
+function renderComparison() {
+  const holder = $("compareUnit").value;
+  if (holder) requestUnit(holder);
+  const settings = {
+    sort: $("compareOrder").value,
+    min: +$("compareMin").value,
+    all: $("compareAll").checked,
+    locked: locks,
+  };
+  const ranked = rankOffers(holder);
+  const rows = compareTrios(
+    catalog,
+    comp,
+    stats,
+    comparisonKeys.map((key) => ranked.find((row) => row.key === key)),
+    holder,
+    settings,
+  );
+  const reasons = {
+    holder: "Choose a holder to inspect this item",
+    sample: `No matching trio with ${settings.min}+ games`,
+    partners: "Only special partners published",
+    locks: "No match with locked items",
+    missing: "No published trio",
+  };
+  const previous = $("comparisonRows").contains(document.activeElement)
+    ? document.activeElement.dataset.compareKey
+    : null;
+  const icons = (keys) =>
+    keys
+      .map((k) => `<span title="${esc(itemName(k))}">${img(k)}</span>`)
+      .join("");
+  const times = [];
+  let cached = false;
+  fill(
+    "comparisonRows",
+    rows
+      .map(({ key, player, best, reason, total }) => {
+        const id = player?.id || "";
+        if (id && !holder) requestUnit(id);
+        const data = stats[id];
+        if (data && reason !== "data") {
+          times.push(data.updated);
+          cached ||= !!issues[id] || Date.now() - data.updated > 86400000;
+        }
+        const start = `<span class="compare-offer">${tier(catalog.items[key].tier)}${icons([key])}<b>${esc(shortItem(key))}</b></span>
+      <span class="compare-name">${id ? portrait(id) + esc(name(id)) : "No match"}</span>`;
+        const button = `<button type="button" class="comparison" data-compare-key="${key}" data-holder="${id}" ${id ? "" : "disabled"} title="Open trios · ${esc(itemName(key))}${id ? " on " + esc(name(id)) : ""}">`;
+        if (!best) {
+          const text =
+            reason === "data"
+              ? issues[id] || "Checking MetaTFT…"
+              : reasons[reason];
+          return (
+            button +
+            start +
+            `<span class="compare-none">${esc(text)}</span></button>`
+          );
+        }
+        const { gear: keys, out, row } = best;
+        const swap = out.length
+          ? out.map(shortItem).join(" + ")
+          : player.gear.length
+            ? "None"
+            : "No guide build";
+        return (
+          button +
+          start +
+          `<span class="compare-items">${icons(keys)}<small>${total} ${total === 1 ? "trio" : "trios"}</small></span>
+      <span class="compare-out">${esc(swap)}</span>
+      <span class="compare-avg"><b>${average(row).toFixed(2)}</b></span>
+      <span class="compare-top">${((100 * row[2]) / row[0]).toFixed(1)}%</span>
+      <span class="compare-size ${row[0] < 100 ? "thin" : ""}">${count(row[0])}</span></button>`
+        );
+      })
+      .join(""),
+  );
+  if (previous)
+    $("comparisonRows")
+      .querySelector(`[data-compare-key="${previous}"]`)
+      ?.focus({ preventScroll: true });
+  $("compareFoot").textContent =
+    "MetaTFT · Ranked Plat+ · 3 days · All comps" +
+    (times.length
+      ? " · " + (cached ? "Cached · " : "") + stamp(Math.min(...times))
+      : "");
+  $("compareFoot").classList.toggle("thin", cached);
+}
+$("compareOffers").onclick = openComparison;
+compareDialog.onchange = renderComparison;
+$("comparisonRows").onclick = (e) => {
+  const button = e.target.closest("button");
+  if (!button || !button.dataset.holder) return;
+  const key = button.dataset.compareKey;
+  const id = button.dataset.holder;
+  $("min").value = $("compareMin").value;
+  $("sort").value = $("compareOrder").value;
+  $("all").checked = $("compareAll").checked;
+  compareDialog.close();
+  resetChoice(key);
+  inspected = id;
+  focus = $("compareUnit").value;
+  if (!focus) fromFinder = { key, id };
+  update();
+  $("builds").focus({ preventScroll: true });
+  if (matchMedia("(max-width:780px)").matches) $("trios").scrollIntoView();
+};
+
+function rankOffers(scope) {
   const all = recommendations(
     catalog,
     comp,
     stats,
-    picked ? offers : specials(),
-    focus,
+    offers.length ? offers : specials(),
+    scope,
   );
-  if (fromFinder) {
+  if (fromFinder && !scope) {
     const pick = all.find((x) => x.key === fromFinder.key);
     const hit = pick?.holders.find((x) => x.id === fromFinder.id && x.fit);
     if (hit) Object.assign(pick, hit);
   }
+  return all;
+}
+function renderRanking() {
+  const picked = offers.length > 0;
+  const all = rankOffers(focus);
   const top = picked ? all : all.filter((x) => x.fit).slice(0, 4);
+  $("compareOffers").hidden = offers.length < 2;
+  if (compareDialog.open) renderComparison();
   // Ranking and comparing items never imposes an item on the trio list.
   const chosen = selected ? all.find((x) => x.key === selected) : null;
   const id =
@@ -630,9 +772,12 @@ function renderRanking() {
     units()[0]?.id ||
     boards()[0].id;
   const key = normal ? "" : chosen?.key || "";
-  $("offerTitle").textContent = picked
-    ? "Your options · " + offers.length + "/4"
-    : "Top matches";
+  fill(
+    "offerTitle",
+    picked
+      ? "<span>Your options · </span>" + offers.length + "/4"
+      : "Top matches",
+  );
   fill("scope", options(focus, true));
   $("clear").disabled =
     !focus && !picked && !selected && !normal && !inspected && !lockedUnit;
@@ -1060,6 +1205,19 @@ document.querySelector("main").onclick = (e) => {
 };
 
 document.addEventListener("keydown", (e) => {
+  if (compareDialog.open) {
+    if (
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !e.target.matches("select,input") &&
+      /^[1-4]$/.test(e.key)
+    ) {
+      e.preventDefault();
+      $("comparisonRows").children[+e.key - 1]?.click();
+    }
+    return;
+  }
   if ($("lockDialog").open) return;
   if (finderDialog.open && e.key !== "Escape") return;
   if (finderDialog.open && e.key === "Escape") {
@@ -1086,6 +1244,11 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
+  if (e.key.toLowerCase() === "c" && offers.length >= 2) {
+    e.preventDefault();
+    openComparison();
+    return;
+  }
   if (e.key === "/") {
     e.preventDefault();
     $("find").focus();
@@ -1105,6 +1268,7 @@ function explain(e) {
   }
   if (
     e.pointerType === "touch" ||
+    compareDialog.open ||
     finderDialog.open ||
     document.body.classList.contains("resizing")
   )
@@ -1174,7 +1338,7 @@ function sourceNotes() {
     <p>Last three days on the matching patch. Results cover the champion across all comps. The offer table uses games with one copy of the item. Trio rows use exact three-item builds. Placement reflects the whole game and can depend on when items were acquired.</p>
     <p>By default the other slots are craftable items. “All partners” includes special items. “Fewest swaps” keeps as many guide items as possible. Replacements compare with the final board. Small samples are marked in amber.</p>
     ${ids.map((id) => `<div class="dataRow"><b>${esc(name(id))}</b><span>${stats[id] ? stamp(stats[id].updated) : "—"}</span><span class="thin">${esc(issues[id] ? (stats[id] ? "Cached" : issues[id]) : "")}</span></div>`).join("")}
-    <p>Checks every five minutes while visible. Press / to search, Enter to select, 1–4 to inspect a row, or Esc to clear. Drag a divider to resize. Double-click it or press Enter to restore its default height.</p>`;
+    <p>Checks every five minutes while visible. Press / to search, Enter to select, 1–4 to inspect a row, C to compare two or more offers, or Esc to clear. The comparison shows the first published trio for each offer under its filters. Opening a row applies those filters. Drag a divider to resize. Double-click it or press Enter to restore its default height.</p>`;
 }
 $("status").onclick = () => {
   if (!comp) return;
@@ -1292,6 +1456,7 @@ function acceptCatalog(data) {
     catalog.tierDates = data.tierDates;
     return;
   }
+  if (compareDialog.open) compareDialog.close();
   const prev = catalog;
   const changed = prev?.patch !== data.patch;
   catalog = data;

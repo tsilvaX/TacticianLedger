@@ -180,6 +180,43 @@ export function matchItems(items, keys, term) {
       );
 }
 
+// Preserve the offer table's order. Only compare published trios on the
+// recommended unit, unless the player has explicitly fixed a holder.
+export function compareTrios(
+  catalog,
+  comp,
+  stats,
+  ranked,
+  holder,
+  settings = {},
+) {
+  const players = lineup(catalog, comp);
+  return ranked.map((offer) => {
+    const id = holder || (offer.fit ? offer.id : "");
+    const player = players.find((p) => p.id === id);
+    const key = offer.key;
+    if (!player) return { key, reason: "holder" };
+    const data = stats[id];
+    const base = { key, player };
+    if (!data || data.patch !== catalog.patch || data.unit !== id)
+      return { ...base, reason: "data" };
+    const rows = builds(catalog, data, player, key, settings);
+    if (rows.length) return { ...base, best: rows[0], total: rows.length };
+    if (
+      (settings.min ?? 100) > 1 &&
+      builds(catalog, data, player, key, { ...settings, min: 1 }).length
+    )
+      return { ...base, reason: "sample" };
+    if (
+      !settings.all &&
+      builds(catalog, data, player, key, { ...settings, min: 1, all: true })
+        .length
+    )
+      return { ...base, reason: "partners" };
+    return { ...base, reason: settings.locked?.length ? "locks" : "missing" };
+  });
+}
+
 // A share link describes the choices in the anvil. It never chooses the
 // winning item, changes game sample filters, or attaches browser preferences.
 export function offerPath(comp, kind, offers, focus) {

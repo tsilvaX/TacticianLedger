@@ -176,6 +176,15 @@
           <div id="message" role="status" hidden></div>
           <div class="title" id="offers">
             <h2 id="offerTitle"></h2>
+            <button
+              type="button"
+              id="compareOffers"
+              aria-haspopup="dialog"
+              title="Compare item trios (C)"
+              hidden
+            >
+              Compare
+            </button>
             <select id="scope" aria-label="Compare items for"></select
             ><button class="link" id="clear">Clear</button>
           </div>
@@ -257,6 +266,29 @@
           ><button id="applyLocks">Done</button>
         </div>
       </div>
+    </dialog>
+    <dialog id="offerCompare" aria-labelledby="compareHeading">
+      <div class="title">
+        <h2 id="compareHeading">Compare trios</h2>
+        <small id="compareComp"></small>
+        <form method="dialog">
+          <button class="icon" aria-label="Close comparison">✕</button>
+        </form>
+      </div>
+      <div class="compare-tools">
+        <select id="compareUnit" aria-label="Compare trios on"></select>
+        <select id="compareOrder" aria-label="Sort comparison trios"></select>
+        <select id="compareMin" aria-label="Minimum comparison games"></select>
+        <label><input type="checkbox" id="compareAll" />All partners</label>
+        <span id="compareLocks"></span>
+      </div>
+      <div class="comparison compare-head">
+        <span>Offer</span><span>Holder</span><span>Item trio</span
+        ><span>Replaces</span> <span>Avg</span><span>Top 4</span
+        ><span>Games</span>
+      </div>
+      <div id="comparisonRows"></div>
+      <div id="compareFoot"></div>
     </dialog>
     <dialog id="details">
       <div class="title">

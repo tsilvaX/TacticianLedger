@@ -68,6 +68,11 @@ try {
   await expectNoItem();
   await click('[data-key="DA_GuinsoosRagebladeRadiant"]');
   await expectItem("DA_GuinsoosRagebladeRadiant");
+  await click("#tiers [data-key][aria-pressed=false]");
+  await click("#compareOffers");
+  assert.equal(await page.locator("#comparisonRows button").count(), 2);
+  assert.ok(await page.locator("#comparisonRows .compare-avg").count());
+  await page.keyboard.press("Escape");
   const badges = await page
     .locator("#priorities [data-recommend]")
     .evaluateAll((buttons) =>
@@ -111,6 +116,31 @@ try {
   await click("#resetArtifacts");
   await page.fill("#query", "");
   const standardCount = await page.innerText("#totalTrios");
+  await click("#compareOffers");
+  assert.equal(await page.locator("#comparisonRows button").count(), 2);
+  await page.selectOption("#compareOrder", "keep");
+  await page.selectOption("#compareMin", "50");
+  await page.keyboard.press("Escape");
+  await expectNoItem();
+  assert.equal(await page.inputValue("#min"), "100");
+  await page.selectOption("#scope", "DA_Jinx19");
+  await page.keyboard.press("c");
+  await page.waitForSelector("#offerCompare[open]");
+  const manazane = "[data-compare-key=" + keys[0] + "]";
+  assert.equal(await page.getAttribute(manazane, "data-holder"), "DA_Jinx19");
+  await page.selectOption("#compareUnit", "");
+  assert.equal(await page.getAttribute(manazane, "data-holder"), "DA_Yuumi19");
+  const preview = await page.innerText(manazane + " .compare-avg");
+  await click(manazane);
+  assert.equal(
+    await page.locator("#builds .build > b").first().innerText(),
+    preview,
+  );
+  assert.equal(await page.inputValue("#scope"), "");
+  await expectItem(keys[0]);
+  console.log(
+    "Verified artifact and radiant comparisons, auto holders, cancel and drill-down",
+  );
   await click("[data-inspect=" + keys[0] + "]");
   await expectItem(keys[0]);
   const partner = page
@@ -122,6 +152,10 @@ try {
     .first();
   const equipped = await partner.getAttribute("data-keep");
   await partner.click();
+  await click("#compareOffers");
+  assert(await page.isDisabled("#compareUnit"));
+  assert.equal(await page.inputValue("#compareUnit"), "DA_Yuumi19");
+  await page.keyboard.press("Escape");
   assert.equal(
     await page.locator(".held img").getAttribute("data-id"),
     equipped,
