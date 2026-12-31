@@ -42,8 +42,31 @@ try {
         document.querySelector("#ranking button") &&
         document.querySelector("#status:not(.busy)"),
     );
+  async function expectNoItem() {
+    assert.equal(await page.textContent("#trioKey"), "No required item");
+    assert.equal(await page.locator("#ranking .chosen").count(), 0);
+    assert.equal(await page.locator("#regular").isVisible(), false);
+  }
+  async function expectItem(key) {
+    assert.equal(await page.getAttribute("#trioKey img", "data-id"), key);
+    const rows = page.locator("#builds .build");
+    assert.ok((await rows.count()) > 0);
+    assert.equal(
+      await rows
+        .locator(
+          '.gear:first-child > .item:first-child img[data-id="' + key + '"]',
+        )
+        .count(),
+      await rows.count(),
+    );
+  }
   await page.goto(origin + "/anvil");
   await ready();
+  await expectNoItem();
+  await click('[data-type="radiants"]');
+  await expectNoItem();
+  await click('[data-key="DA_GuinsoosRagebladeRadiant"]');
+  await expectItem("DA_GuinsoosRagebladeRadiant");
   const badges = await page
     .locator("#priorities [data-recommend]")
     .evaluateAll((buttons) =>
@@ -81,11 +104,16 @@ try {
   await page.press("#query", "Enter");
   await ready();
   assert.equal(await page.locator("#holder").inputValue(), "DA_Yuumi19");
+  await expectNoItem();
   assert.equal(await page.locator("#ranking button").count(), 2);
   assert.equal(await page.locator("#tiers [aria-pressed=true]").count(), 2);
   await click("#resetArtifacts");
   await page.fill("#query", "");
+  const standardCount = await page.innerText("#totalTrios");
+  await click("[data-inspect=" + keys[0] + "]");
+  await expectItem(keys[0]);
   await click("#regular");
+  assert.equal(await page.innerText("#totalTrios"), standardCount);
   const n = Number(await page.innerText("#totalTrios"));
   assert.ok(n > 25);
   const actual = await page.evaluate(async () => {
@@ -119,6 +147,13 @@ try {
   assert.ok(start - resized >= 75);
   await page.reload();
   await ready();
+  await expectNoItem();
+  await click("[data-key=DA_Artifact_LichBane]");
+  await click("[data-key=DA_Artifact_Manazane]");
+  await expectItem(keys[0]);
+  await click("[data-key=DA_Artifact_Manazane]");
+  await expectNoItem();
+  await click("[data-inspect=DA_Artifact_LichBane]");
   assert.equal(await height("#formation"), resized);
   await page.press("#boardGrip", "Enter");
   assert.equal(await height("#formation"), start);
@@ -136,6 +171,7 @@ try {
   await page.waitForTimeout(450);
   await ready();
   assert.equal(new URL(page.url()).searchParams.get("comp"), last);
+  await expectNoItem();
   assert.equal(
     await page.textContent("#headline h2"),
     catalog.comps.find((c) => c.slug === last).title,
@@ -160,6 +196,7 @@ try {
   await click(visible);
   assert.equal(await page.locator("#finderDialog").isVisible(), false);
   assert.equal(await page.locator("#ranking button").count(), 1);
+  await expectNoItem();
   assert.deepEqual(errors, []);
   console.log("Verified compact finder and responsive layout");
 } finally {

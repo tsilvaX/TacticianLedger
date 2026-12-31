@@ -522,7 +522,8 @@ function renderRanking() {
     if (hit) Object.assign(pick, hit);
   }
   const top = picked ? all : all.filter((x) => x.fit).slice(0, 4);
-  const chosen = top.find((x) => x.key === selected) ?? top[0];
+  // Ranking and comparing items never imposes an item on the trio list.
+  const chosen = selected ? all.find((x) => x.key === selected) : null;
   const id =
     inspected || chosen?.id || focus || units()[0]?.id || boards()[0].id;
   const key = normal ? "" : chosen?.key || "";
@@ -577,6 +578,7 @@ function renderBuilds(id, key, noFit = false) {
       ? ""
       : `<span>Guide build</span><div class="gear">${gear(player.gear) || "No items assigned"}</div><span class="sub">${esc(player.gear.map(shortItem).join(" · "))}</span>`,
   );
+  $("regular").hidden = !selected;
   $("regular").setAttribute("aria-pressed", normal);
   $("regular").textContent = normal ? "Back to item" : "Standard builds";
   fill(
@@ -719,10 +721,11 @@ function message(text) {
   $("message").hidden = !text;
   noticeTimer = setTimeout(() => ($("message").hidden = true), 3500);
 }
-function resetChoice() {
+function resetChoice(item = "") {
   $("message").hidden = true;
   $("builds").scrollTop = 0;
-  inspected = selected = "";
+  inspected = "";
+  selected = item;
   fromFinder = null;
   normal = false;
 }
@@ -734,11 +737,14 @@ function update() {
   renderRanking();
 }
 function addOffer(key) {
-  if (offers.includes(key)) offers = offers.filter((k) => k !== key);
-  else if (offers.length < 4) offers.push(key);
-  else return message("Four selected. Deselect an item or clear the offer.");
+  if (offers.includes(key)) {
+    offers = offers.filter((k) => k !== key);
+    if (selected === key) resetChoice();
+  } else if (offers.length < 4) {
+    offers.push(key);
+    resetChoice(key);
+  } else return message("Four selected. Deselect an item or clear the offer.");
   $("find").value = "";
-  resetChoice();
   renderTiers();
   renderRanking();
 }
@@ -756,7 +762,7 @@ function enterItems(str) {
   offers = next;
   if (offers.length === 4 || parts.length > 1) $("find").blur();
   $("find").value = "";
-  resetChoice();
+  resetChoice(batch.length === 1 ? batch[0][0] : "");
   update();
 }
 
@@ -770,7 +776,7 @@ function choose(slug, scroll = false, match = null) {
   resetChoice();
   focus = "";
   if (match) {
-    selected = match.key;
+    inspected = match.id;
     fromFinder = match;
   }
   renderList(scroll);
@@ -868,16 +874,14 @@ document.querySelector("main").onclick = (e) => {
     if (!offers.includes(a.recommend) && offers.length === 4)
       return message("Deselect one item first.");
     if (!offers.includes(a.recommend)) offers.push(a.recommend);
-    resetChoice();
+    resetChoice(a.recommend);
     focus = a.for;
-    selected = a.recommend;
     $("find").value = "";
     update();
     if (matchMedia("(max-width: 780px)").matches) $("choice").scrollIntoView();
   }
   if (a.inspect) {
-    resetChoice();
-    selected = a.inspect;
+    resetChoice(a.inspect);
     renderRanking();
   }
   if (a.loosen) {
