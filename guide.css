@@ -442,26 +442,25 @@ aside .search {
   fill: var(--gold);
   color: var(--gold);
 }
+/* TFT Academy's --tier-* palette, shared by the lists and item badges. */
 .tS {
-  --hue: #ff485e;
-  --tbg: #461e2b;
+  --tbg: #d81f3c;
+  --tier-ink: #fff;
 }
 .tA {
-  --hue: #ffb521;
-  --tbg: #443118;
+  --tbg: #ff8601;
 }
 .tB {
-  --hue: #17deaa;
-  --tbg: #0c3b35;
+  --tbg: #ffe801;
 }
-.tC,
+.tC {
+  --tbg: #b0fe01;
+}
 .tD {
-  --hue: #48a3ff;
-  --tbg: #132f50;
+  --tbg: #48a3ff;
 }
 .tX {
-  --hue: #bd80ff;
-  --tbg: #372356;
+  --tbg: #2de5f6;
 }
 .tier {
   flex: none;
@@ -471,7 +470,7 @@ aside .search {
   width: 21px;
   height: 22px;
   border-radius: 4px;
-  color: var(--hue);
+  color: var(--tier-ink, #10121a);
   background: var(--tbg);
   font-weight: 800;
 }
@@ -669,10 +668,20 @@ button.item:focus-visible {
   --size: clamp(21px, 1.96vw, 34px);
 }
 .suggest .item {
-  border-bottom: 2px solid var(--hue);
+  position: relative;
 }
-.suggest .measured {
-  border-bottom: 2px dotted var(--sub);
+.suggest .item .tier {
+  position: absolute;
+  left: -1px;
+  bottom: -2px;
+  width: clamp(10px, calc(var(--size) * 0.45), 14px);
+  height: auto;
+  aspect-ratio: 1;
+  font-size: clamp(8px, calc(var(--size) * 0.35), 11px);
+  font-weight: 900;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #10121a;
+  pointer-events: none;
 }
 #tools {
   padding: 11px var(--ph);

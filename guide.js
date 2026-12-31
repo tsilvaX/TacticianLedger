@@ -453,7 +453,15 @@ function renderUnits() {
               ? expert
               : list.sort((a, b) => average(a.row) - average(b.row))
           ).slice(0, 5);
-          return `<div class="suggest">${top.map((x) => `<button class="item t${x.tier} ${expert.length ? "" : "measured"}" data-recommend="${x.key}" data-for="${id}" aria-label="${esc(itemName(x.key) + " on " + name(id))}" ${info(x.tier + " · " + itemName(x.key), fitNote(x))}>${img(x.key)}</button>`).join("") || "—"}</div>`;
+          return `<div class="suggest">${
+            top
+              .map((x) => {
+                const label =
+                  itemName(x.key) + " on " + name(id) + ", tier " + x.tier;
+                return `<button class="item" data-recommend="${x.key}" data-for="${id}" aria-label="${esc(label)}" ${info(x.tier + " · " + itemName(x.key), fitNote(x))}>${img(x.key)}${tier(x.tier)}</button>`;
+              })
+              .join("") || "—"
+          }</div>`;
         })
         .join("")}
     </div>`;
@@ -988,7 +996,7 @@ function sourceNotes() {
     ${issues.catalog ? '<p class="thin">Academy refresh failed. Showing the last saved guides.</p>' : ""}
     <p>Artifact filters match any selected item on the comp’s carry, a champion with three guide items, or an explicit board or alternative build. Tiers grade the artifact overall. Choose a result to compare the offer.</p>
     <p><b>Guide</b> means the item appears on the board or in that comp’s alternatives. <b>Academy</b> means the item and champion are paired on an Academy item or unit page. <b>Stats</b> means at least 100 games on the unit without an Academy recommendation.</p>
-    <p>Order follows Guide, Academy key units, other Academy holders, then stats for key units. Each group uses item tier, then lower average placement with 100+ games. Key units include the listed carry, champions with two or more items, and those with alternatives. Dotted icons use stats when Academy has no pick.</p>
+    <p>Order follows Guide, Academy key units, other Academy holders, then stats for key units. Each group uses item tier, then lower average placement with 100+ games. Key units include the listed carry, champions with two or more items, and those with alternatives. The letter on each item shows its overall Academy tier. When Academy has no pick for a unit, suggestions use MetaTFT stats.</p>
     <h3>${link("https://www.metatft.com/units", "MetaTFT")} · Ranked Platinum+</h3>
     <p>Last three days on the matching patch. Results cover the champion across all comps. The offer table uses games with one copy of the item. Trio rows use exact three-item builds. Placement reflects the whole game and can depend on when items were acquired.</p>
     <p>By default the other slots are craftable items. “All partners” includes special items. “Fewest swaps” keeps as many guide items as possible. Replacements compare with the final board. Small samples are marked in amber.</p>

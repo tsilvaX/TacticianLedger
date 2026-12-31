@@ -44,6 +44,27 @@ try {
     );
   await page.goto(origin + "/anvil");
   await ready();
+  const badges = await page
+    .locator("#priorities [data-recommend]")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const badge = button.querySelector(".tier");
+        const box = button.getBoundingClientRect();
+        const mark = badge.getBoundingClientRect();
+        return {
+          item: button.dataset.recommend,
+          tier: badge.textContent,
+          bottomLeft: mark.left <= box.left && mark.bottom >= box.bottom,
+          underline: getComputedStyle(button).borderBottomWidth,
+        };
+      }),
+    );
+  assert.ok(badges.length);
+  for (const badge of badges) {
+    assert.equal(badge.tier, catalog.items[badge.item].tier);
+    assert.ok(badge.bottomLeft);
+    assert.equal(badge.underline, "0px");
+  }
   const keys = ["DA_Artifact_Manazane", "DA_Artifact_GoldCollector"];
   const expected = catalog.comps.filter(
     (c) => artifactMatches(catalog, c, keys).length,
