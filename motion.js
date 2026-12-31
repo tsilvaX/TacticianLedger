@@ -1,3 +1,5 @@
+import { preference, remember } from "./storage.js";
+
 // Feet stay planted. The chest rises slightly on the inhale, with the head
 // following a little later. Independent periods keep the group out of sync.
 export function pose(time, index, still = false) {
@@ -25,10 +27,10 @@ export function svgTransforms(parts) {
 }
 
 export function startMotion(buildSheet) {
-  const preference = matchMedia("(prefers-reduced-motion: reduce)");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const canPlay = () =>
-    !preference.matches &&
-    (localStorage.motion ?? localStorage.dance) !== "off";
+    !reducedMotion.matches &&
+    (preference("motion") ?? preference("dance")) !== "off";
   let playing = canPlay();
   let frame = 0,
     previous = 0,
@@ -123,11 +125,11 @@ export function startMotion(buildSheet) {
   }
   function toggle() {
     playing = !playing;
-    localStorage.motion = playing ? "on" : "off";
+    remember("motion", playing ? "on" : "off");
     controls();
     schedule();
   }
-  preference.addEventListener("change", () => {
+  reducedMotion.addEventListener("change", () => {
     playing = canPlay();
     controls();
     schedule();

@@ -168,6 +168,49 @@ try {
     await q.waitForSelector("#syncBar .refresh:enabled");
   };
   await open(local);
+  await q.locator(".row .places button").first().click();
+  await q.waitForSelector("dialog .game[open]");
+  const savedId = await q.locator("dialog .bookmark").getAttribute("data-mid");
+  await q.locator("dialog .bookmark").click();
+  await q.keyboard.press("Escape");
+  await open(local);
+  await q.locator(".jump-history").click();
+  await q.locator("#receipts .saved-only").click();
+  assert.equal(await q.locator(".slip .bookmark").count(), 1);
+  assert.equal(
+    await q.locator(".slip .bookmark").getAttribute("data-mid"),
+    savedId,
+  );
+  const search = q.locator("#receipts input");
+  await search.fill("nonsense");
+  assert.equal(await q.locator(".slip").count(), 0);
+  assert(await search.evaluate((el) => el === document.activeElement));
+  await q.locator(".reset-history").click();
+  await search.fill("jinx guinsoos");
+  assert(await q.locator(".slip").count());
+  await q.selectOption("#historyFilter", "Thorns#ESP");
+  assert((await q.locator(".slip").first().innerText()).includes("Thorns"));
+  await q.locator(".row.player .who").first().click();
+  await q.locator(".profile-tabs button:last-child").click();
+  assert.equal(await q.locator("dialog .game").count(), 12);
+  await q.locator("dialog [data-shift='1']").click();
+  assert.equal(await q.locator("dialog .game").count(), 8);
+  await q.getByRole("button", { name: "Boards", exact: true }).click();
+  const firstRow = q.locator(".board-games").first();
+  const n = parseInt(await firstRow.innerText());
+  await firstRow.click();
+  assert.equal(await q.locator("dialog .game").count(), Math.min(12, n));
+  await q.locator(".history-focus").click();
+  assert.equal(await q.locator("dialog .game").count(), 12);
+  assert(
+    await q
+      .locator("dialog")
+      .evaluate((el) => el.scrollWidth === el.clientWidth),
+  );
+  await q.keyboard.press("Escape");
+  console.log(
+    "Saved match persistence, recent results, search, paging and profile board links passed",
+  );
   await q.locator(".last-session").click();
   await q.waitForSelector(".session-cast canvas");
   assert.equal(
@@ -186,7 +229,7 @@ try {
   assert.match((await card).suggestedFilename(), /session-NA1_\d+\.png$/);
   await q.locator(".score-run button").first().click();
   assert((await q.locator("dialog .game[open]").count()) >= 2);
-  await q.locator(".recap-actions button:not(.dark)").click();
+  await q.locator(".recap-actions button:not(.dark,.bookmark)").click();
   const matchLink = await q.evaluate(() => navigator.clipboard.readText());
   assert.match(matchLink, /\?match=NA1_\d+$/);
   await open(matchLink);

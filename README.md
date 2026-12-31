@@ -26,6 +26,8 @@ NA public sync checks [MetaTFT](https://www.metatft.com/), [LoLCHESS](https://lo
 
 Connect a private Vercel Blob store via BLOB_READ_WRITE_TOKEN and configure a random CRON_SECRET in production. Only the four default NA profiles can populate the store. A successful sync merges provider data with the seed and saved history, with one object per player and conditional writes. Private storage holds the archive behind the server. The dashboard and the public match summaries returned by /api/sync remain public. No browser uploads are accepted. The daily Vercel cron targets /api/refresh at 08:20 UTC. Without storage the browser still keeps its own archive.
 
+Choose any Last 5 placement for the full squad recap, or open History to search for player names, items, units, traits, estimated builds, patches or match IDs. Search words and placement filters must match one board. Bookmarks are local to this browser, respect the selected queue and game limit, and stay separate from the demo. In a profile, click the game count in Boards for the exact matching games. History renders twelve games per page.
+
 The leaderboard shows solo and shared lobbies. Filter by player or shared games, then expand a player's row for the final units, costs, stars and available items. Save a match recap as a PNG directly in your browser. Head to head shows the selected pair's shared games. Manage squad supports local Riot Match V1 JSON imports and a separate demo.
 
 The server can optionally use RIOT_API_KEY (or API_KEY) from a private .env or Vercel production Secret. Hosted Riot access is limited to the configured Americas squad. Public NA sync needs no key. Squad links include only Riot IDs and regions. Local additions, imports, removals and pins stay in that browser.

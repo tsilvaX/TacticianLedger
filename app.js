@@ -1,3 +1,4 @@
+import { filters, bookmarks, historyControls, matchFilter } from "./history.js";
 import { items } from "./items.js";
 import {
   ladder,
@@ -12,7 +13,13 @@ import { makeViews, crest } from "./social.js";
 import { sessions, recap, findSession, linkable } from "./sessions.js";
 import { sessionViews } from "./session-view.js";
 import { downloadRecap, downloadSession } from "./recap.js";
-import { readRoster, storeRoster } from "./storage.js";
+import {
+  readRoster,
+  storeRoster,
+  remember,
+  preference,
+  readJSON,
+} from "./storage.js";
 import { startMotion } from "./motion.js";
 import { mascot, resident, characterArt, buildSheet } from "./residents.js";
 import { bedroom } from "./room.js";
@@ -44,18 +51,17 @@ const esc = (s) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-if (localStorage.rosterVersion !== "1" && localStorage.ledger)
-  localStorage.preSquadLedger = localStorage.ledger;
-const roster = seedRoster(
-  await readRoster(),
-  localStorage.rosterVersion === "1",
-);
+const migrated = preference("rosterVersion") === "1";
+if (!migrated && preference("ledger"))
+  remember("preSquadLedger", preference("ledger"));
+const savedRoster = await readRoster();
+const roster = seedRoster(savedRoster ?? [], migrated && savedRoster !== null);
 const snapshot = await fetch("/snapshot.json")
   .then((r) => r.json())
   .catch(() => ({ players: {} }));
 for (const p of roster) {
   if (!p.games.every((g) => g.set === 19)) {
-    localStorage["previous-" + p.id] = JSON.stringify(p.games);
+    remember("previous-" + p.id, JSON.stringify(p.games));
     p.games = p.games.filter((g) => g.set === 19);
   }
   const initial = snapshot.players[p.id];
@@ -74,9 +80,15 @@ for (const p of roster) {
   }
 }
 storeRoster(roster);
-localStorage.rosterVersion = "1";
-const pins = migratePins(JSON.parse(localStorage.titles || "{}"));
-localStorage.titles = JSON.stringify(pins);
+remember("rosterVersion", "1");
+const pins = migratePins(
+  readJSON(
+    "titles",
+    {},
+    (v) => v && typeof v === "object" && !Array.isArray(v),
+  ),
+);
+remember("titles", JSON.stringify(pins));
 const urlParams = new URLSearchParams(location.search);
 const publicMid = (value) => (/^NA1_\d+$/.test(value) ? value : null);
 let sessionId = publicMid(urlParams.get("session")),
@@ -86,11 +98,9 @@ const requestedMatch = publicMid(urlParams.get("match"));
 let syncing = false,
   syncStatus = "",
   openProfile = null,
-  historyFilter = "",
   stage = 0,
   sample = false,
   titleView = "Exclusive",
-  receiptOffset = 0,
   page = sessionId || urlParams.get("session") === "latest" ? 4 : 0,
   count = 20,
   queue = 0,
@@ -246,13 +256,13 @@ function hero() {
     .map((p) => avatar(p))
     .join("")}</div>`;
 }
-function draw() {
+function draw(preserveHistory = false) {
   const selected = [players?.[a]?.id, players?.[b]?.id];
-  receiptOffset = 0;
+  if (!preserveHistory && page < 2) receiptFilters[page].offset = 0;
   crew = sample ? demo() : roster;
   rooms = crew.map((p) => {
     const progress = roomProgress(p, crew);
-    const saved = localStorage.getItem("look-" + p.id);
+    const saved = preference("look-" + p.id);
     const look =
       progress.looks.find((v) => v.key === saved && v.unlocked)?.key ?? "top";
     return { ...progress, look };
@@ -284,26 +294,30 @@ function draw() {
   );
   [a, b] = pairIndexes.every((i) => i >= 0) ? pairIndexes : [0, 1];
   if (page === 1 && a === b) b = 1;
-  $("nav").innerHTML = tabs
-    .map(
-      (t, i) =>
-        '<button class="' +
-        (page === i ? "active" : "") +
-        '" ' +
-        (page === i ? 'aria-current="page" ' : "") +
-        'onclick="go(' +
-        i +
-        ')">' +
-        icon(navIcons[i]) +
-        "<span>" +
-        t +
-        "</span>" +
-        (i < 2
-          ? '<span class="short-tab">' + ["Ranks", "VS"][i] + "</span>"
-          : "") +
-        "</button>",
-    )
-    .join("") + '<button onclick="location.href=\'/anvil\'">' + icon("anvil") + '<span>Anvil</span></button>';
+  $("nav").innerHTML =
+    tabs
+      .map(
+        (t, i) =>
+          '<button class="' +
+          (page === i ? "active" : "") +
+          '" ' +
+          (page === i ? 'aria-current="page" ' : "") +
+          'onclick="go(' +
+          i +
+          ')">' +
+          icon(navIcons[i]) +
+          "<span>" +
+          t +
+          "</span>" +
+          (i < 2
+            ? '<span class="short-tab">' + ["Ranks", "VS"][i] + "</span>"
+            : "") +
+          "</button>",
+      )
+      .join("") +
+    "<button onclick=\"location.href='/anvil'\">" +
+    icon("anvil") +
+    "<span>Anvil</span></button>";
   if (page === 4) {
     const group = findSession(groupList, sessionId);
     currentSession = group ? recap(group) : null;
@@ -419,7 +433,10 @@ function table() {
       (p, i) =>
         `<div class="row player" onclick="profile(${players.indexOf(p)})"><span class="rank">${i + 1}</span><button class="who" aria-label="Visit ${esc(p.id)} room">${avatar(p)}<span>${name(p)}<sub>#${esc(p.id.split("#")[1])} · ${p.n} games</sub></span></button><div class="stack">${titleStack(p)}</div><strong data-stat="Avg. place">${p.avg.toFixed(2)}</strong><span data-stat="Top 4">${fmt(p, 9)}</span><span data-stat="Win rate">${fmt(p, 0)}</span><div class="places">${p.games
           .slice(0, 5)
-          .map((g) => chip(g.placement))
+          .map((g, slot) => {
+            const label = `${name(p)} · #${g.placement} · ${esc(compName(g))} · ${gameMeta(g)}`;
+            return `<button class="place r${g.placement}" title="${label}" aria-label="Open match for ${label}" onclick="event.stopPropagation();recentMatch(${players.indexOf(p)},${slot})">${g.placement}</button>`;
+          })
           .join("")}</div>${icon("door-open")}</div>`,
     )
     .join(
@@ -448,7 +465,7 @@ function renderSync() {
     .filter(Boolean)
     .map((s) => "<span>" + esc(s) + "</span>")
     .join("");
-  bar.innerHTML = `<span class="sync-times">${note}</span><button class="refresh" onclick="syncAll()" ${syncing ? "disabled" : ""}>${icon("refresh-cw")}${syncing ? "Refreshing…" : "Refresh"}</button>`;
+  bar.innerHTML = `<span class="sync-times">${note}</span>${page === 0 && players.length ? `<a class="jump-history" href="#receipts">${icon("scroll-text")}History</a>` : ""}<button class="refresh" onclick="syncAll()" ${syncing ? "disabled" : ""}>${icon("refresh-cw")}${syncing ? "Refreshing…" : "Refresh"}</button>`;
 }
 function awardsView() {
   const exclusive = titleView === "Exclusive";
@@ -621,7 +638,7 @@ function equip(index, key) {
   if (!choice) return;
   const pos = dialog.scrollTop;
   const dim = !!$(".bedroom.dim");
-  localStorage.setItem("look-" + crew[index].id, key);
+  remember("look-" + crew[index].id, key);
   draw();
   openRoom(index);
   $(".collection").open = true;
@@ -686,14 +703,15 @@ function roomView(p, i) {
       ${rival ? `<div class="collection-stats">${icon("frame")}Most outplaced · ${name(rival.other)} · ${rival.ahead}–${rival.behind}</div>` : ""}
     </details></div>`;
 }
-function profile(i, tab = 4, expand = false) {
+function profile(i, tab = 4, expand = false, historyState = filters()) {
   const p = players[i];
   const labels = ["Titles", "Boards", "Stats", "History", "Room"];
   const content = [
     () => titleList(p, i, expand),
     () => boards(p),
     () => metrics(p),
-    () => historyView(p),
+    () =>
+      `<div class="profile-history">${historyUI.toolbar(historyState)}<div class="history-rows"></div></div>`,
     () => roomView(p, i),
   ];
   modal(
@@ -704,6 +722,15 @@ function profile(i, tab = 4, expand = false) {
   ${content[tab]()}`,
   );
   openProfile = { id: p.id, tab };
+  if (tab === 3) {
+    profileHistory = historyState;
+    historyUI.bind(
+      dialog.querySelector(".profile-history"),
+      profileHistory,
+      paintProfileHistory,
+    );
+    paintProfileHistory();
+  }
 }
 function titleList(p, i, expand) {
   if (p.n < 3) return "Play three games to unlock titles.";
@@ -728,7 +755,7 @@ function pin(i, j) {
     key = p.titles[j].key;
   if (pins[p.id] === key) delete pins[p.id];
   else pins[p.id] = key;
-  localStorage.titles = JSON.stringify(pins);
+  remember("titles", JSON.stringify(pins));
   const scroll = dialog.scrollTop;
   draw();
   profile(
@@ -739,22 +766,23 @@ function pin(i, j) {
   dialog.scrollTop = scroll;
 }
 function boards(p) {
-  function list(rows, render) {
+  function list(group, render) {
+    const rows = p[group];
     return (
       rows
         .slice(0, 8)
         .map(
-          (r) =>
-            `<div class="boardRow">${render(r.key)}<span>${r.count}×</span><strong>#${r.avg.toFixed(2)}</strong></div>`,
+          (r, row) =>
+            `<div class="boardRow">${render(r.key)}<button class="board-games" aria-label="View ${r.count} matches for ${esc(group === "builds" ? r.key.name : (catalog.champions[r.key]?.name ?? r.key))}" onclick="viewBoardGames(${players.indexOf(p)},'${group}',${row})">${r.count}× ${icon("chevron-right")}</button><strong>#${r.avg.toFixed(2)}</strong></div>`,
         )
         .join("") || "No matches"
     );
   }
   return `<h3>Estimated builds</h3><div class="caption">Patch ${catalog.version} · Games / avg. place</div>
-  ${list(p.builds, (c) => `<div>${guide(c)}<sub>${esc(c.style)}</sub></div>`)}
-  <h3>Most built</h3>${list(p.units, (id) => `<div>${portrait(id)}${esc(catalog.champions[id].name)}</div>`)}
-  <h3>3★ rerolls</h3>${list(p.rolls, (id) => `<div>${portrait(id)}${esc(catalog.champions[id].name)}</div>`)}
-  <h3>Traits · 3+ units</h3>${list(p.traits, esc)}
+  ${list("builds", (c) => `<div>${guide(c)}<sub>${esc(c.style)}</sub></div>`)}
+  <h3>Most built</h3>${list("units", (id) => `<div>${portrait(id)}${esc(catalog.champions[id].name)}</div>`)}
+  <h3>3★ rerolls</h3>${list("rolls", (id) => `<div>${portrait(id)}${esc(catalog.champions[id].name)}</div>`)}
+  <h3>Traits · 3+ units</h3>${list("traits", esc)}
   <details><summary>How boards are scored</summary><p>Builds are estimates based on final units and itemized carries. Reroll counts two low-cost three-stars, one with at least two items, or an itemized reroll guide carry. Riot doesn’t report shop clicks.</p></details>`;
 }
 function gameMeta(g) {
@@ -803,75 +831,147 @@ function gameDetails(player, g, inline = false) {
   return `<details class="game" data-board="${esc([inline, player.id, g.mid].join("/"))}">
     <summary>${chip(g.placement)}<span>${inline ? name(player) : comp}<sub>${inline ? comp : gameMeta(g)} ${delta != null ? `<span class="${delta >= 0 ? "up" : "down"}">${signed(delta)} LP</span>` : ""}</sub></span>${icon("chevron-down")}<span class="mini-board">${mini}</span></summary>
     <div class="board">${units}</div>
-    <div class="caption">${info}${inline && players.includes(player) ? `<button onclick="profile(${players.indexOf(player)},3)">History ${icon("arrow-up-right")}</button>` : g.comp ? guide(g.comp) : ""}</div>
+    <div class="caption"><span>${info}</span>${inline ? "" : historyUI.mark(g.mid, savedGames())}${inline && players.includes(player) ? `<button onclick="profile(${players.indexOf(player)},3)">History ${icon("arrow-up-right")}</button>` : g.comp ? guide(g.comp) : ""}</div>
   </details>`;
 }
-function historyView(p) {
-  return p.games.map((g) => gameDetails(p, g)).join("");
+
+const historyUI = historyControls({ esc, icon, options });
+const marks = [bookmarks(), bookmarks(true)];
+const savedGames = () => marks[Number(sample)];
+const receiptFilters = [filters(), filters()];
+let profileHistory = filters();
+let displayedMatches = [];
+const PAGE_SIZE = 12;
+
+function paintProfileHistory() {
+  const root = dialog.querySelector(".profile-history");
+  if (!root || !openProfile) return;
+  const player = players.find((p) => p.id === openProfile.id);
+  const state = profileHistory;
+  const keep = matchFilter(state, savedGames());
+  const games = player.games.filter((game) =>
+    keep({ mid: game.mid, entries: [{ player, game }] }),
+  );
+  if (state.offset >= games.length) state.offset = 0;
+  const end = Math.min(state.offset + PAGE_SIZE, games.length);
+  const rows = root.querySelector(".history-rows");
+  rows.innerHTML = games.length
+    ? pager(state.offset, end, games.length) +
+      games
+        .slice(state.offset, end)
+        .map((game) => gameDetails(player, game))
+        .join("")
+    : historyUI.empty(state);
+  for (const button of rows.querySelectorAll("[data-shift]"))
+    button.onclick = () => {
+      state.offset += Number(button.dataset.shift) * PAGE_SIZE;
+      paintProfileHistory();
+      dialog.scrollTop = 0;
+      rows.querySelector(".pager").focus({ preventScroll: true });
+    };
+  lucide.createIcons({ root: rows });
 }
+function pager(start, end, total) {
+  return `<div class="pager" tabindex="-1"><span role="status">${total ? `${start + 1}–${end} of ${total}` : "0 games"}</span>
+  <button aria-label="Newer games" data-shift="-1" ${!start ? "disabled" : ""}>${icon("chevron-left")}</button>
+  <button aria-label="Older games" data-shift="1" ${end >= total ? "disabled" : ""}>${icon("chevron-right")}</button></div>`;
+}
+function viewBoardGames(i, group, row) {
+  const { key } = players[i][group][row];
+  const label =
+    group === "builds"
+      ? key.name
+      : group === "traits"
+        ? key
+        : catalog.champions[key].name +
+          (group === "rolls" ? " 3★" : " · built");
+  profile(i, 3, false, { ...filters(), focus: { group, key, label } });
+}
+function recentMatch(index, slot) {
+  const mid = players[index]?.games[slot]?.mid;
+  if (mid) showMatch(matchHistory(crew).find((m) => m.mid === mid));
+}
+document.addEventListener("click", (e) => {
+  const button = e.target.closest(".bookmark");
+  if (!button) return;
+  const mid = button.dataset.mid;
+  const saved = savedGames();
+  saved.toggle(mid);
+  for (const other of document.querySelectorAll(".bookmark")) {
+    if (other.dataset.mid !== mid) continue;
+    other.setAttribute("aria-pressed", saved.has(mid));
+    other.title = saved.has(mid) ? "Remove saved match" : "Save match";
+    other.setAttribute("aria-label", other.title);
+  }
+  if ($("#receipts") && receiptFilters[page].onlySaved) paintReceipts();
+  if (profileHistory.onlySaved) paintProfileHistory();
+});
 function challenge(i) {
   dialog.close();
   b = i === a ? b : a;
   a = i;
   routePage(1);
 }
+
+let selectedMatches = [];
 function matches() {
-  if (page === 1)
-    return matchHistory([players[a], players[b]].filter(Boolean), true);
-  const games = matchHistory(players, historyFilter === "shared");
-  if (!historyFilter || historyFilter === "shared") return games;
-  return games.filter((m) =>
-    m.entries.some((e) => e.player.id === historyFilter),
-  );
+  return displayedMatches;
 }
 function showReceipts() {
-  if (
-    !players.some((p) => p.id === historyFilter) &&
-    historyFilter !== "shared"
-  )
-    historyFilter = "";
-  const list = matches(),
-    box = $("#receipts");
-  if (page === 1 && !list.length) return;
-  if (receiptOffset >= list.length) receiptOffset = 0;
-  const end = Math.min(receiptOffset + 3, list.length);
-  box.innerHTML = `<article><h2>${icon("scroll-text")}Match history</h2>
-  ${page === 0 ? `<select id="historyFilter" aria-label="Filter match history">${options([["", "All games"], ["shared", "Shared games"], ...players.map((p) => [esc(p.id), esc(p.id)])], esc(historyFilter))}</select>` : ""}
-  ${
-    list.length
-      ? `<span>${receiptOffset + 1}–${end} / ${list.length}</span>
-  <button aria-label="Newer games" onclick="shiftReceipts(-3)" ${receiptOffset === 0 ? "disabled" : ""}>${icon("chevron-left")}</button>
-  <button aria-label="Older games" onclick="shiftReceipts(3)" ${end === list.length ? "disabled" : ""}>${icon("chevron-right")}</button>`
-      : ""
-  }</article>
-  <div class="grid">${
+  const state = receiptFilters[page];
+  const box = $("#receipts");
+  if (!players.some((p) => p.id === state.player) && state.player !== "shared")
+    state.player = "";
+  selectedMatches =
+    page === 1
+      ? matchHistory([players[a], players[b]].filter(Boolean), true)
+      : matchHistory(players);
+  if (page === 1 && !selectedMatches.length) return;
+  box.innerHTML = `<article><h2>${icon("scroll-text")}Match history</h2><div class="receipt-pages"></div></article>
+    <div class="receipt-list">${historyUI.toolbar(state, page === 0 ? players : null)}<div class="grid"></div></div>`;
+  historyUI.bind(box.querySelector(".receipt-list"), state, paintReceipts);
+  paintReceipts();
+}
+function paintReceipts() {
+  const box = $("#receipts");
+  if (!box?.querySelector(".receipt-pages")) return;
+  const state = receiptFilters[page];
+  const list = selectedMatches.filter(matchFilter(state, savedGames()));
+  displayedMatches = list;
+  if (state.offset >= list.length) state.offset = 0;
+  const start = state.offset;
+  const end = Math.min(start + 3, list.length);
+  box.querySelector(".receipt-pages").innerHTML = pager(
+    start,
+    end,
+    list.length,
+  );
+  for (const button of box.querySelectorAll("[data-shift]")) {
+    button.onclick = () => {
+      state.offset += Number(button.dataset.shift) * 3;
+      paintReceipts();
+      const next =
+        box.querySelector(
+          '[data-shift="' + button.dataset.shift + '"]:enabled',
+        ) || box.querySelector(".pager");
+      next.focus({ preventScroll: true });
+    };
+  }
+  box.querySelector(".grid").innerHTML =
     list
-      .slice(receiptOffset, end)
+      .slice(start, end)
       .map(
-        (
-          m,
-          i,
-        ) => `<div class="card slip"><div class="caption">${gameMeta(m.entries[0].game)}
-    <button onclick="openReceipt(${i + receiptOffset})" aria-label="Open match recap">${icon("expand")}</button>
-    <button onclick="saveCard(${i + receiptOffset})" aria-label="Download match card">${icon("image-down")}</button><button onclick="copyReceipt(${i + receiptOffset},this)" aria-label="Copy match receipt">${icon("copy")}</button></div>
+        (m, i) => `<div class="card slip">
+    <div class="caption"><span>${gameMeta(m.entries[0].game)}</span>
+      ${historyUI.mark(m.mid, savedGames())}
+      <button onclick="openReceipt(${i + start})" aria-label="Open match recap">${icon("expand")}</button>
+      <button onclick="saveCard(${i + start})" aria-label="Download match card">${icon("image-down")}</button>
+      <button onclick="copyReceipt(${i + start},this)" aria-label="Copy match receipt">${icon("copy")}</button></div>
     <h3>${esc(receipt(m))}</h3>
     ${m.entries.map(({ player, game }) => gameDetails(player, game, true)).join("")}</div>`,
       )
-      .join("") || "No shared games in this selection."
-  }</div>`;
-  const filter = $("#historyFilter");
-  if (filter)
-    filter.onchange = () => {
-      historyFilter = filter.value;
-      receiptOffset = 0;
-      showReceipts();
-      icons();
-    };
-}
-function shiftReceipts(delta) {
-  receiptOffset += delta;
-  showReceipts();
-  icons();
+      .join("") || historyUI.empty(state);
+  lucide.createIcons({ root: box });
 }
 async function copyReceipt(i, button) {
   const m = matches()[i];
@@ -1087,16 +1187,23 @@ function redrawMatches() {
     [...document.querySelectorAll(".game[open]")].map((el) => el.dataset.board),
   );
   const search = $("#find")?.value;
-  const offset = receiptOffset;
-  draw();
-  if (offset && $("#receipts")) shiftReceipts(offset);
+  const active = document.activeElement;
+  const field =
+    active?.closest(".history-tools") &&
+    (active.closest("dialog") ? "dialog" : "#receipts");
+  const caret =
+    field && active.type === "search"
+      ? [active.selectionStart, active.selectionEnd]
+      : null;
+  draw(true);
   if (search && $("#find")) {
     $("#find").value = search;
     filterBuilds(search);
   }
   if (dialog.open && openProfile) {
     const i = players.findIndex((p) => p.id === openProfile.id);
-    if (i !== -1) profile(i, openProfile.tab, !!$(".title-archive[open]"));
+    if (i !== -1)
+      profile(i, openProfile.tab, !!$(".title-archive[open]"), profileHistory);
     else if (
       openProfile.tab === 4 &&
       roster.some((p) => p.id === openProfile.id && !p.games.length)
@@ -1104,6 +1211,19 @@ function redrawMatches() {
       openRoom(roster.findIndex((p) => p.id === openProfile.id));
     else dialog.close();
     dialog.scrollTop = scroll;
+  }
+  if (field) {
+    const target = $(
+      field +
+        " .history-tools " +
+        (caret
+          ? "input"
+          : active.id
+            ? "#historyFilter"
+            : "." + active.classList[0]),
+    );
+    target?.focus({ preventScroll: true });
+    if (caret) target?.setSelectionRange(...caret);
   }
   for (const el of document.querySelectorAll(".game"))
     if (expanded.has(el.dataset.board)) el.open = true;
@@ -1284,7 +1404,7 @@ function showMatch(m, round = null) {
     `${round === null ? "" : `<div class="round-nav"><button aria-label="Previous game" onclick="openRound(${round - 1})" ${!round ? "disabled" : ""}>${icon("chevron-left")}</button>Game ${round + 1} / ${currentSession.rounds.length}<button aria-label="Next game" onclick="openRound(${round + 1})" ${round === currentSession.rounds.length - 1 ? "disabled" : ""}>${icon("chevron-right")}</button></div>`}
     <div class="caption recap-actions"><span>${gameMeta(entries[0].game)}</span>
     ${!sample && linkable(m) ? `<button onclick="copyGameLink('match',this)">${icon("link")} Copy link</button>` : ""}
-    <button class="dark" onclick="saveCard(-1)">${icon("image-down")} Save PNG</button></div>
+    ${historyUI.mark(m.mid, savedGames())}<button class="dark" onclick="saveCard(-1)">${icon("image-down")} Save PNG</button></div>
     <h3>${esc(receipt(m))}</h3>${entries.map(({ player, game }) => gameDetails(player, game, true)).join("")}`,
   );
   modalEntries = { ...m, entries };
@@ -1352,7 +1472,8 @@ Object.assign(window, {
   pin,
   challenge,
   copyReceipt,
-  shiftReceipts,
+  recentMatch,
+  viewBoardGames,
   swap: () => {
     [a, b] = [b, a];
     draw();
@@ -1369,6 +1490,8 @@ Object.assign(window, {
   },
   toggleDemo: () => {
     sample = !sample;
+    receiptFilters[0] = filters();
+    receiptFilters[1] = filters();
     dialog.close();
     routePage(page);
   },
