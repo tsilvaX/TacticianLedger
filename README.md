@@ -16,6 +16,10 @@ Scroll the trios panel for more results within the current filters. Vertical div
 
 The browser initially reads a per-champion snapshot or local cache, requests the selected comp’s key units and checks again every five minutes while visible. Server responses use a five-minute Vercel CDN cache and up to five minutes of stale-while-revalidate. A source failure keeps the timestamped fallback. Mismatched patches are never joined. The build splits `guide-seed.json.gz` into per-unit JSON files. Regenerate the fallback with `npm run data:guide` on Node 24. The build and tests run offline.
 
+## Navigation and sharing
+
+Browser Back and Forward restore dashboard tabs, the queue and selected game range. Awards sections and the selected public rivalry can be bookmarked, for example `/?view=rivals&pair=kotori.thorns&queue=ranked&games=50`. Copy link in a public profile shares the active tab and game window. It excludes saved games, search terms and local imports. Public links use the recipient’s available data. A cached match recap opens immediately while a live check runs.
+
 ## Matches
 
 The default squad is in stats.js. The app immediately displays the bundled snapshot or the browser's saved matches. Every visit and reload checks the squad for new results, skipping manual imports. An open, visible dashboard checks again every three minutes while dialogs are closed. Refresh checks on demand. The sync endpoint and browser bypass caches for current histories. The browser archives every available Set 19 ranked and normal game, newest first. Choose 5, 10, 20, 50, 100, 200 or all games, today, this week starting Monday, or the current catalog patch including hotfixes. Dates use local time. The game limit applies after the queue filter. Short histories use the actual number of games. Empty profiles keep their slot and receive no rank or titles.

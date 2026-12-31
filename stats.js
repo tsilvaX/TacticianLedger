@@ -62,6 +62,26 @@ export function mergeGames(...histories) {
   return [...byId.values()].sort((a, b) => b.time - a.time);
 }
 
+// Sync timestamps change on every poll. Compare all the fields used by
+// views and the backfill cursor, including corrections to older games.
+export function samePlayerUpdate(saved, next) {
+  if (!saved) return false;
+  return [
+    "id",
+    "region",
+    "source",
+    "ratingMid",
+    "archiveTotal",
+    "rating",
+    "after",
+    "games",
+  ].every(
+    (key) =>
+      saved[key] === next[key] ||
+      JSON.stringify(saved[key]) === JSON.stringify(next[key]),
+  );
+}
+
 // Preserve existing imports, additions and removals after the one-time roster update.
 export function seedRoster(saved, migrated) {
   const byId = new Map();

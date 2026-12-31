@@ -1,3 +1,9 @@
+import {
+  publicHandle,
+  publicMid,
+  decodeRoute,
+  dashboardPath,
+} from "./routes.js";
 import { formViews } from "./form.js";
 import { filters, bookmarks, historyControls, matchFilter } from "./history.js";
 import { items } from "./items.js";
@@ -32,6 +38,7 @@ import {
   awards,
   squad,
   seedRoster,
+  samePlayerUpdate,
   currentId,
   migratePins,
   matchHistory,
@@ -54,11 +61,13 @@ const esc = (s) =>
 const migrated = preference("rosterVersion") === "1";
 if (!migrated && preference("ledger"))
   remember("preSquadLedger", preference("ledger"));
+const snapshotRequest = fetch("/snapshot.json")
+  .then((r) => r.json())
+  .then((data) => (data?.players ? data : { players: {} }))
+  .catch(() => ({ players: {} }));
 const savedRoster = await readRoster();
 const roster = seedRoster(savedRoster ?? [], migrated && savedRoster !== null);
-const snapshot = await fetch("/snapshot.json")
-  .then((r) => r.json())
-  .catch(() => ({ players: {} }));
+const snapshot = await snapshotRequest;
 for (const p of roster) {
   if (!p.games.every((g) => g.set === 19)) {
     remember("previous-" + p.id, JSON.stringify(p.games));
@@ -89,21 +98,20 @@ const pins = migratePins(
   ),
 );
 remember("titles", JSON.stringify(pins));
-const urlParams = new URLSearchParams(location.search);
-const publicMid = (value) => (/^NA1_\d+$/.test(value) ? value : null);
-let sessionId = publicMid(urlParams.get("session")),
+const initialRoute = decodeRoute(location.search);
+let sessionId = initialRoute.sessionId,
+  pendingPair = initialRoute.duel,
   groupList,
   currentSession;
-const requestedMatch = publicMid(urlParams.get("match"));
 let syncing = false,
   syncStatus = "",
   openProfile = null,
   stage = 0,
   sample = false,
-  titleView = "Exclusive",
-  page = sessionId || urlParams.get("session") === "latest" ? 4 : 0,
-  count = 20,
-  queue = 0,
+  titleView = initialRoute.titleView,
+  page = initialRoute.page,
+  count = initialRoute.count,
+  queue = initialRoute.queue,
   sort = "avg",
   direction = 1,
   players,
@@ -116,6 +124,10 @@ const feedOptions = { days: 7, kind: "All", hidden: new Set(), limit: 10 };
 document.body.insertAdjacentHTML("afterbegin", characterArt());
 const motion = startMotion(buildSheet);
 dialog.addEventListener("close", () => {
+  if (dialog.open) return;
+  openProfile = null;
+  const route = decodeRoute(location.search);
+  if (route.profile || route.match) writeRoute();
   dialog.innerHTML = "";
   motion.mount();
 });
@@ -263,8 +275,10 @@ function hero() {
     .map((p) => avatar(p))
     .join("")}</div>`;
 }
+let renderedDay;
 function draw(preserveHistory = false) {
-  const selected = [players?.[a]?.id, players?.[b]?.id];
+  renderedDay = new Date().toDateString();
+  const selected = pendingPair ?? [players?.[a]?.id, players?.[b]?.id];
   if (!preserveHistory && page < 2) receiptFilters[page].offset = 0;
   crew = sample ? demo() : roster;
   rooms = crew.map((p) => {
@@ -300,7 +314,9 @@ function draw(preserveHistory = false) {
     players.findIndex((p) => p.id === id),
   );
   [a, b] = pairIndexes.every((i) => i >= 0) ? pairIndexes : [0, 1];
+  if (pairIndexes.every((i) => i >= 0)) pendingPair = null;
   if (page === 1 && a === b) b = 1;
+  document.title = tabs[page] + " · Tactician Ledger";
   $("nav").innerHTML =
     tabs
       .map(
@@ -382,13 +398,17 @@ ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
   renderSync();
   $("#queue").onchange = (e) => {
     queue = +e.target.value;
-    a = 0;
-    b = 1;
+    pendingPair = null;
     draw();
+    writeRoute();
+    $("#queue").focus({ preventScroll: true });
   };
   $("#count").onchange = (e) => {
     count = Number.isFinite(+e.target.value) ? +e.target.value : e.target.value;
+    pendingPair = null;
     draw();
+    writeRoute();
+    $("#count").focus({ preventScroll: true });
   };
   $("#body").innerHTML =
     page === 3
@@ -485,7 +505,7 @@ function renderSync() {
     .filter(Boolean)
     .map((s) => "<span>" + esc(s) + "</span>")
     .join("");
-  bar.innerHTML = `<span class="sync-times">${note}</span>${page === 0 && players.length ? `<a class="jump-history" href="#receipts">${icon("scroll-text")}History</a>` : ""}<button class="refresh" onclick="syncAll()" ${syncing ? "disabled" : ""}>${icon("refresh-cw")}${syncing ? "Refreshing…" : "Refresh"}</button>`;
+  bar.innerHTML = `<span class="sync-times">${note}</span>${page === 0 && players.length ? `<button class="jump-history" onclick="jumpHistory()">${icon("scroll-text")}History</button>` : ""}<button class="refresh" onclick="syncAll()" ${syncing ? "disabled" : ""}>${icon("refresh-cw")}${syncing ? "Refreshing…" : "Refresh"}</button>`;
 }
 function awardsView() {
   const exclusive = titleView === "Exclusive";
@@ -513,6 +533,7 @@ function awardsView() {
 }
 function viewAwards(t) {
   titleView = t;
+  writeRoute();
   $("#body").innerHTML = awardsView();
   icons();
 }
@@ -554,6 +575,8 @@ function filterBuilds(value) {
   icons();
 }
 function compare() {
+  if (pendingPair)
+    return '<p class="missing-duel">This pair has no results in your current selection. <button class="more" onclick="clearPair()">Show available matchups</button></p>';
   if (players.length < 2)
     return "Add a second player with games in this queue to compare.";
   if (!players[a] || !players[b]) {
@@ -594,6 +617,7 @@ function choosePair(left, right) {
   if (left === right || !players[left] || !players[right]) return;
   a = left;
   b = right;
+  writeRoute();
   const scroll = $(".pair-scroll")?.scrollTop ?? 0;
   receiptFilters[1].offset = 0;
   $("#body").innerHTML = compare() + '<div id="receipts"></div>';
@@ -669,6 +693,7 @@ function openRoom(index) {
     queue = 0;
     count = 20;
     draw();
+    writeRoute();
     i = players.findIndex((x) => x.id === p.id);
   }
   if (i >= 0) return profile(i);
@@ -761,7 +786,8 @@ function profile(i, tab = 4, expand = false, historyState = filters()) {
   ];
   modal(
     esc(p.id),
-    `<div class="caption"><span>${sample ? "Demo · " : ""}${p.n} games${p.rating ? " · " + esc(p.rating.label) : ""}</span>
+    `<div class="caption profile-actions"><span>${sample ? "Demo · " : ""}${p.n} games${p.rating ? " · " + esc(p.rating.label) : ""}</span>
+  ${!sample && publicHandle(p) ? `<button class="profile-share" title="Copy profile link" aria-label="Copy profile link" onclick="copyProfile(${i},${tab},this)">${icon("link")}<span>Copy link</span></button>` : ""}
   ${players.length > 1 ? `<button class="dark" onclick="challenge(${i})">${icon("swords")}Compare</button>` : ""}</div>
   <div class="segmented profile-tabs">${[4, 0, 1, 2, 3].map((j) => `<button class="${tab === j ? "active" : ""}" onclick="profile(${i},${j})">${labels[j]}</button>`).join("")}</div>
   ${content[tab]()}`,
@@ -963,6 +989,7 @@ function matches() {
   return displayedMatches;
 }
 function showReceipts() {
+  if (page === 1 && pendingPair) return;
   const state = receiptFilters[page];
   const box = $("#receipts");
   if (!players.some((p) => p.id === state.player) && state.player !== "shared")
@@ -1203,6 +1230,7 @@ function save(
     synced: new Date().toISOString(),
     games: merged,
   };
+  if (samePlayerUpdate(old, p)) return;
   if (old) Object.assign(old, p);
   else roster.push(p);
 }
@@ -1212,7 +1240,10 @@ function fetchGames(id, region, page = 1) {
   if (!pending.has(key)) {
     const q = new URLSearchParams({ id, region, t: Date.now() });
     if (page > 1) q.set("page", page);
-    const req = fetch("/api/sync?" + q, { cache: "no-store" })
+    const req = fetch("/api/sync?" + q, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(120000),
+    })
       .then(async (r) => {
         if (!r.ok) throw Error("Match service unavailable.");
         const data = await r.json();
@@ -1337,9 +1368,10 @@ async function syncAll(automatic = false) {
   if (!targets.length) return;
   const msg = automatic ? null : $("#msg");
   if (msg) msg.textContent = "Refreshing…";
+  const before = roster.map((p) => p.games);
   syncing = true;
   renderSync();
-  icons();
+  if ($("#syncBar")) lucide.createIcons({ root: $("#syncBar") });
   try {
     const results = await Promise.allSettled(
       targets.map((p) => updatePlayer(p.id, p.region)),
@@ -1355,7 +1387,17 @@ async function syncAll(automatic = false) {
     if (msg) msg.textContent = syncStatus;
   } finally {
     syncing = false;
-    redrawMatches();
+    if (
+      before.length !== roster.length ||
+      roster.some((p, i) => before[i] !== p.games) ||
+      renderedDay !== new Date().toDateString() ||
+      (page === 4 && !currentSession)
+    ) {
+      redrawMatches();
+    } else if ($("#syncBar")) {
+      renderSync();
+      lucide.createIcons({ root: $("#syncBar") });
+    }
   }
 }
 async function sync(i) {
@@ -1376,7 +1418,8 @@ async function sync(i) {
 }
 async function share() {
   const url =
-    location.href.split("#")[0] +
+    location.origin +
+    "/" +
     "#" +
     encodeURIComponent(
       JSON.stringify(roster.map(({ id, region }) => [id, region])),
@@ -1392,33 +1435,94 @@ async function share() {
     prompt("Copy squad link", url);
   }
 }
+
+function writeRoute(push = false) {
+  const session =
+    sessionId && currentSession?.rounds.every(linkable) ? sessionId : null;
+  const path = dashboardPath({
+    page,
+    queue,
+    count,
+    titleView,
+    sessionId: sample ? null : session,
+    duel: sample ? null : [players[a], players[b]],
+  });
+  if (path === location.pathname + location.search + location.hash) return;
+  history[push ? "pushState" : "replaceState"](null, "", path);
+}
 function routePage(i) {
+  const change = page !== i;
   page = i;
+  pendingPair = null;
   sessionId = null;
-  const url = new URL(location.href);
-  if (i === 4 && !sample) url.searchParams.set("session", "latest");
-  else url.searchParams.delete("session");
-  url.searchParams.delete("match");
-  history.replaceState(null, "", url);
   draw();
+  writeRoute(change);
   window.scrollTo(0, 0);
 }
 function pickSession(index) {
   const group = groupList[index];
   if (!group) return;
   sessionId = group.id;
-  const url = new URL(location.href);
-  if (!sample && group.rounds.every(linkable) && publicMid(group.id))
-    url.searchParams.set("session", group.id);
-  else url.searchParams.delete("session");
-  history.replaceState(null, "", url);
   draw();
+  writeRoute();
+}
+function openLinkedView(waiting = false) {
+  if (dialog.open || sample || page !== 0) return;
+  const request = decodeRoute(location.search);
+  if (request.match) {
+    const match = matchHistory(crew).find((m) => m.mid === request.match);
+    if (match) showMatch(match);
+    else if (!waiting)
+      modal(
+        "Match unavailable",
+        "<p>This match is missing from your squad’s saved history.</p>",
+      );
+  }
+  if (request.profile) {
+    const i = players.findIndex(
+      (p) => p.id === request.profile && publicHandle(p),
+    );
+    const index = crew.findIndex(
+      (p) => p.id === request.profile && publicHandle(p),
+    );
+    if (i >= 0) profile(i, request.tab);
+    else if (index >= 0 && !crew[index].games.length && request.tab === 4)
+      openRoom(index);
+    else if (!waiting)
+      modal(
+        esc(request.profile),
+        index === -1
+          ? "<p>This player is missing from your squad.</p>"
+          : `<p>No games in this selection.</p><button class="dark" onclick="openRoom(${index})">Visit room</button>`,
+      );
+  }
+}
+window.addEventListener("popstate", () => {
+  const route = decodeRoute(location.search);
+  if (dialog.open) dialog.close();
+  page = route.page;
+  sessionId = route.sessionId;
+  pendingPair = route.duel;
+  count = route.count;
+  queue = route.queue;
+  titleView = route.titleView;
+  draw();
+  openLinkedView(syncing);
+});
+function copyProfile(index, tab, button) {
+  const player = players[index];
+  if (!publicHandle(player) || sample) return;
+  const path = dashboardPath({ player, tab, queue, count });
+  return copyUrl(new URL(path, location.origin), button);
 }
 async function copyGameLink(kind, button) {
   const url = new URL("/", location.origin);
   const mid = kind === "session" ? currentSession.id : modalEntries.mid;
   if (!publicMid(mid)) return;
   url.searchParams.set(kind, mid);
+  return copyUrl(url, button);
+}
+async function copyUrl(url, button) {
   try {
     await navigator.clipboard.writeText(url.href);
     const old = button.innerHTML;
@@ -1458,6 +1562,16 @@ function showMatch(m, round = null) {
 Object.assign(window, {
   openReceipt: (i) => showMatch(matches()[i]),
   copyGameLink,
+  copyProfile,
+  clearPair: () => {
+    pendingPair = null;
+    draw();
+    writeRoute();
+  },
+  jumpHistory: () => {
+    $("#receipts").scrollIntoView({ block: "start" });
+    $("#receipts .match-search input")?.focus({ preventScroll: true });
+  },
   openRound,
   pickSession,
   saveSession: () => downloadSession(currentSession, sample),
@@ -1571,19 +1685,8 @@ if (location.hash)
     history.replaceState(null, "", "/");
   } catch {}
 // Show saved results immediately and check for new games on every visit.
-syncAll(true).then(() => {
-  if (!requestedMatch || dialog.open || sample || page !== 0) return;
-  const m = matchHistory(crew).find((m) => m.mid === requestedMatch);
-  if (m) showMatch(m);
-  else
-    modal(
-      "Match unavailable",
-      "<p>This match is missing from your squad’s saved history.</p>",
-    );
-  dialog.addEventListener("close", () => history.replaceState(null, "", "/"), {
-    once: true,
-  });
-});
+openLinkedView(true);
+syncAll(true).then(() => openLinkedView());
 window.addEventListener("pageshow", (e) => {
   if (e.persisted && !sample) syncAll(true);
 });

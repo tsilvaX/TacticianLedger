@@ -117,7 +117,8 @@ export function startMotion(buildSheet) {
   function mount() {
     observer.disconnect();
     active.clear();
-    document
+    const scope = document.querySelector("dialog[open]") ?? document;
+    scope
       .querySelectorAll(".character")
       .forEach((el) => observer.observe(prepare(el)));
     controls();

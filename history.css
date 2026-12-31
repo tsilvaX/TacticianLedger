@@ -264,3 +264,29 @@ dialog:has(.profile-history) {
     padding: 0;
   }
 }
+.sources .jump-history {
+  color: #ddcaff;
+  padding: 7px;
+  flex: none;
+}
+.profile-actions {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.profile-actions > span {
+  margin-right: auto;
+  flex: 1 1 125px;
+}
+.profile-share {
+  color: var(--lavender);
+  font-size: 13px;
+  gap: 6px;
+}
+@media (max-width: 540px) {
+  .profile-share span {
+    display: none;
+  }
+  .profile-actions {
+    gap: 5px;
+  }
+}

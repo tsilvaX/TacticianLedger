@@ -19,6 +19,7 @@ import {
   demo,
   squad,
   seedRoster,
+  samePlayerUpdate,
   migratePins,
   matchHistory,
   mergeGames,
@@ -454,4 +455,32 @@ test("idle motion keeps each player grounded, with small independent movements",
     assert.ok(positions.size > 50);
   }
   assert.equal(starts.size, 4);
+});
+test("steady refresh preserves the current model but corrections and LP changes invalidate it", () => {
+  const p = {
+    id: "Tester#123",
+    region: "americas",
+    games: [
+      { mid: "NA1_98", placement: 2 },
+      { mid: "NA1_9", units: [{ tier: 2 }] },
+    ],
+    after: { NA1_98: { score: 1250 } },
+    synced: "yesterday",
+    archiveTotal: 2,
+  };
+  const now = structuredClone(p);
+  now.synced = "now";
+  assert(samePlayerUpdate(p, now));
+  for (const delta of [
+    { archiveTotal: 3 },
+    { after: { NA1_98: { score: 1251 } } },
+    { rating: { score: 1212 } },
+    { source: "Import" },
+    { region: "asia" },
+    { ratingMid: "NA1_24" },
+  ])
+    assert(!samePlayerUpdate(p, { ...now, ...delta }));
+  now.games[1].units[0].tier = 3;
+  assert(!samePlayerUpdate(p, now));
+  assert(!samePlayerUpdate(undefined, now));
 });

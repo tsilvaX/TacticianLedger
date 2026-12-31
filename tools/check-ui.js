@@ -64,8 +64,13 @@ try {
   assert.deepEqual(pages, [1, 2]);
   assert((await size(0)).includes("272 games"));
   pages = [];
+  const previousPanel = await p.locator(".podiums").elementHandle();
   await click(".refresh");
   await ready();
+  assert(
+    await previousPanel.evaluate((el) => el.isConnected),
+    "An unchanged refresh replaced the podiums",
+  );
   assert.deepEqual(pages, [1]);
   assert((await size(0)).includes("272 games"));
   assert.deepEqual(errors, []);
@@ -212,6 +217,13 @@ try {
     "Saved match persistence, recent results, search, paging and profile board links passed",
   );
   await q.locator(".player [data-stat]").first().click();
+  const targetName = await q.locator("dialog h2").innerText();
+  await q.locator(".profile-share").click();
+  const statsLink = await q.evaluate(() => navigator.clipboard.readText());
+  assert.match(statsLink, /player=\w+&tab=stats/);
+  await open(statsLink);
+  await q.waitForSelector("dialog .place-chart");
+  assert.equal(await q.locator("dialog h2").innerText(), targetName);
   const bar = q.locator(".place-chart button:enabled").first();
   const place = (await bar.locator("b").innerText()).slice(1);
   const times = Number(await bar.locator("span").innerText());
@@ -248,6 +260,14 @@ try {
     await q.evaluate(() => document.documentElement.scrollWidth),
     390,
   );
+  const pairUrl = q.url();
+  await q.locator("nav button").nth(2).click();
+  await q.locator(".segmented button").nth(2).click();
+  await q.goBack();
+  await q.waitForSelector(".duel");
+  assert.equal(q.url(), pairUrl);
+  await q.goForward();
+  await q.waitForSelector(".records");
   await q.locator("nav button").first().click();
   console.log(
     "Placement distribution, pair selection, swapping and shared outcomes passed",
