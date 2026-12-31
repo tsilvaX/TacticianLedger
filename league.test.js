@@ -4,6 +4,7 @@ import {
   windowGames,
   dailyRun,
   ladder,
+  lpHistory,
   lpToday,
   records,
   social,
@@ -88,6 +89,47 @@ test("shared archive keeps newer rank, match-bound readings and named items", ()
     mergeGames(stale.games, summary.games)[0].units[0].itemNames,
     ["DA_AdaptiveHelm"],
   );
+});
+
+test("rank history keeps gaps, uses actual boundaries, and recomputes peaks for visible players", () => {
+  const a = run("A", [3, 8, 1, 7, 4, 2]);
+  const b = run("B", [1, 2]);
+  a.games[0].before = rating(1980);
+  a.games[1].before = rating(2010);
+  a.games[1].endedAt = a.games[0].time + 60000;
+  a.games[2].before = rating(1990);
+  a.games[5].before = rating(1910);
+  a.after = { [a.games[0].mid]: rating(1995) };
+  b.games[1].queue = 1090;
+  b.games[0].before = rating(2100);
+  b.rating = rating(2150);
+  b.ratingMid = b.games[0].mid;
+  const all = lpHistory([a, b], 0, new Set(), now);
+  assert.equal(all.visible.length, 6);
+  assert.equal(all.peak.point.rating.score, 2150);
+  assert.equal(all.gain.delta, 50);
+  assert.equal(all.loss.delta, -30);
+  assert.equal(all.series[0].change, 85);
+  const one = lpHistory([a, b], 1, new Set(["B"]), now);
+  assert.equal(one.series.length, 2);
+  assert.equal(one.peak.point.rating.score, 2010);
+  assert.equal(one.peak.row.game.placement, 1);
+  assert.equal(one.gain.delta, 20);
+  assert.equal(one.loss.points.at(-1).time, a.games[0].time);
+  assert.equal(one.visible[0].delta, null);
+  assert.equal(one.visible[1].gap, true);
+  assert.equal(one.visible[2].gap, false);
+  assert.equal(one.visible[3].gap, false);
+  a.after = {};
+  const partial = lpHistory([a], 1, new Set(), now).series[0];
+  assert.deepEqual(
+    [partial.measured, partial.total, partial.change],
+    [2, 6, 70],
+  );
+  b.rating = null;
+  assert.equal(lpHistory([b], 1, new Set(), now).series[0].change, null);
+  assert.equal(lpHistory([a], 1, new Set(["A"]), now).visible.length, 0);
+  assert.equal(lpHistory([b], 1, new Set(), now + 86400000).series.length, 0);
 });
 
 test("contest evidence requires 2+ items on both final boards and stores no opposing profile", () => {

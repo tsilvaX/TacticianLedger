@@ -63,6 +63,62 @@ export function lpToday(p, now = Date.now()) {
     : null;
 }
 
+// The graph and its match picker use the same boundaries as profile history.
+// A player can start their next match before the previous lobby finishes.
+export function lpHistory(crew, days, hidden, now = Date.now()) {
+  const cutoff = days ? now - days * 86400000 : 0;
+  const valid = (rating) => (Number.isFinite(rating?.score) ? rating : null);
+  const series = [];
+  const visible = [];
+  for (const [index, player] of crew.entries()) {
+    const games = ladder(player).filter(
+      ({ game }) => game.time && when(game) >= cutoff && when(game) <= now,
+    );
+    const rows = [];
+    for (const [i, entry] of games.entries()) {
+      const { game, delta } = entry;
+      const before = valid(entry.before);
+      const after = valid(entry.after);
+      if (!before && !after) continue;
+      const end = Math.min(when(game), games[i + 1]?.game.time ?? Infinity);
+      const points = [];
+      if (before) points.push({ time: game.time, rating: before });
+      if (after) points.push({ time: Math.max(game.time, end), rating: after });
+      const previous = rows.at(-1);
+      const gap =
+        previous &&
+        (previous.i !== i - 1 ||
+          !before ||
+          previous.after?.score !== before.score);
+      rows.push({ game, player, i, before, after, delta, points, gap });
+    }
+    if (!rows.length) continue;
+    const start = rows[0].points[0];
+    const finish = rows.at(-1).points.at(-1);
+    const change =
+      start !== finish ? finish.rating.score - start.rating.score : null;
+    const measured = rows.filter((row) => row.delta !== null).length;
+    series.push({ player, index, rows, change, measured, total: games.length });
+    if (!hidden.has(player.id)) visible.push(...rows);
+  }
+  visible.sort((a, b) => a.game.time - b.game.time);
+  let gain, loss, peak;
+  for (const row of visible) {
+    if (row.delta > 0 && row.delta >= (gain?.delta ?? 0)) gain = row;
+    if (row.delta < 0 && row.delta <= (loss?.delta ?? 0)) loss = row;
+    for (const point of row.points) {
+      if (
+        !peak ||
+        point.rating.score > peak.point.rating.score ||
+        (point.rating.score === peak.point.rating.score &&
+          point.rating === row.after)
+      )
+        peak = { row, point };
+    }
+  }
+  return { series, visible, gain, loss, peak };
+}
+
 export function dailyRun(player) {
   const runs = [];
   for (const game of player.games) {

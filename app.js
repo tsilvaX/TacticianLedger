@@ -251,7 +251,7 @@ const reports = formViews({
   signed,
   hue: (p) => resident(p.id).color,
 });
-const views = makeViews({ esc, avatar, icon, name, dateLabel, chip });
+const views = makeViews({ esc, avatar, icon, name, dateLabel, chip, compName });
 const sessionUI = sessionViews({
   avatar,
   name,
@@ -262,11 +262,17 @@ const sessionUI = sessionViews({
   dateLabel,
 });
 function showActivity() {
-  return views.activity(crew, chron.events, feedOptions, page === 0);
+  return views.activity(chron.events, feedOptions, page === 0);
+}
+function mountChart() {
+  views.mountChart($("#activity .chart"), crew, feedOptions, (mid) =>
+    showMatch(matchHistory(crew).find((m) => m.mid === mid)),
+  );
 }
 function updateActivity() {
   $("#activity").innerHTML = showActivity();
   icons();
+  mountChart();
 }
 function hero() {
   return `<div class="squad-art" aria-hidden="true"><span class="moon"></span>
@@ -429,6 +435,7 @@ ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
     showReceipts();
   }
   icons();
+  mountChart();
   motion.mount();
 }
 function table() {
@@ -1765,14 +1772,8 @@ Object.assign(window, {
   },
   chartPeriod: (d) => {
     feedOptions.days = d;
-    updateActivity();
-  },
-  toggleSeries: (i) => {
-    const key = crew[i].id,
-      hidden = feedOptions.hidden;
-    if (hidden.has(key)) hidden.delete(key);
-    else hidden.add(key);
-    updateActivity();
+    feedOptions.selection = null;
+    mountChart();
   },
   go: routePage,
   order: (k) => {

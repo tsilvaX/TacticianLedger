@@ -250,9 +250,138 @@ section .squad-art {
   fill: #bbb7d1;
   overflow: visible;
 }
-.chart circle:hover {
-  r: 6;
-  stroke: white;
+.chart > svg {
+  touch-action: pan-y pinch-zoom;
+  cursor: crosshair;
+  user-select: none;
+}
+.chart > svg:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.lp-review {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  gap: 3px;
+  padding: 4px;
+  background: #11111ba6;
+  border-radius: 12px;
+  margin-top: 12px;
+}
+.lp-review button {
+  margin: 0;
+  min-height: 48px;
+  border-radius: 8px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.lp-review button:enabled:hover,
+.lp-jumps button:hover {
+  background: #ffffff0b;
+}
+.lp-review .lp-game {
+  text-align: left;
+  gap: 10px;
+  padding: 4px;
+}
+.lp-game .place {
+  flex-shrink: 0;
+}
+.lp-player {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.lp-comp::before {
+  content: " · ";
+}
+.lp-game sub {
+  font-size: 12px;
+  font-weight: 500;
+}
+.lp-result {
+  text-align: right;
+}
+.lp-result b {
+  font: 800 17px BG;
+}
+.lp-jumps {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: 7px 0;
+}
+.lp-jumps button {
+  flex: auto;
+  margin: 0;
+  border-radius: 7px;
+  padding: 7px;
+  min-height: 34px;
+  font-size: 12px;
+  justify-content: center;
+  gap: 5px;
+  color: var(--muted);
+}
+.lp-jumps button.picked {
+  background: #ffffff0c;
+}
+@media (max-width: 620px) {
+  .chart > svg {
+    font-size: 17px;
+  }
+  .chart .legend {
+    display: grid;
+  }
+  .chart .legend button {
+    min-height: 36px;
+  }
+  .chart .legend strong {
+    margin-left: auto;
+  }
+  .lp-comp {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 11px;
+  }
+  .lp-comp::before {
+    content: none;
+  }
+  .lp-review {
+    grid-template-columns: 26px minmax(0, 1fr) 26px;
+    gap: 0;
+    padding: 3px;
+  }
+  .lp-game .place {
+    width: 25px;
+    height: 25px;
+    font-size: 13px;
+  }
+  .lp-review .lp-game {
+    font-size: 13px;
+    gap: 6px;
+    min-height: 70px;
+  }
+  .lp-result b {
+    font-size: 15px;
+  }
+  .lp-result {
+    max-width: 44%;
+  }
+  .lp-game sub {
+    font-size: 10px;
+    white-space: normal;
+  }
+  .lp-jumps button {
+    padding: 5px;
+    font-size: 11px;
+    flex-direction: column;
+    gap: 2px;
+  }
 }
 .legend {
   flex-wrap: wrap;
@@ -276,6 +405,11 @@ section .squad-art {
 }
 .legend strong {
   color: var(--line);
+}
+.legend small {
+  font: 650 11px DM;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .legend [aria-pressed="false"] {
   opacity: 0.55;

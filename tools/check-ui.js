@@ -183,6 +183,37 @@ try {
     await q.waitForSelector("#syncBar .refresh:enabled");
   };
   await open(local);
+  await q.selectOption(".trends select", "0");
+  const plot = q.locator(".chart [role=slider]");
+  await plot.press("Home");
+  assert.equal(await plot.getAttribute("aria-valuenow"), "1");
+  await plot.press("ArrowRight");
+  assert.equal(await plot.getAttribute("aria-valuenow"), "2");
+  await plot.press("End");
+  const last = await plot.getAttribute("aria-valuemax");
+  assert.equal(await plot.getAttribute("aria-valuenow"), last);
+  await plot.click({ position: { x: 58, y: 65 } });
+  assert.notEqual(await plot.getAttribute("aria-valuenow"), last);
+  await q.locator(".lp-jumps button").first().click();
+  const chartMatch = await q.locator(".lp-game").getAttribute("data-mid");
+  await q.locator(".lp-game").click();
+  assert.equal(
+    await q.locator("dialog .bookmark").getAttribute("data-mid"),
+    chartMatch,
+  );
+  await q.keyboard.press("Escape");
+  for (const button of await q.locator(".legend button").all())
+    await button.click();
+  assert(await q.locator(".chart p").isVisible());
+  await q.locator(".legend button").first().click();
+  assert(await plot.isVisible());
+  assert.equal(
+    await q.evaluate(() => document.documentElement.scrollWidth),
+    390,
+  );
+  console.log(
+    "LP history keyboard, pointer, rank peak, match recap and series controls passed",
+  );
   await q.locator(".row .places button").first().click();
   await q.waitForSelector("dialog .game[open]");
   const savedId = await q.locator("dialog .bookmark").getAttribute("data-mid");

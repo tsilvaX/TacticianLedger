@@ -1,4 +1,5 @@
-import { ladder, lpToday, nick, records, signed, when } from "./league.js";
+import { board } from "./titles.js";
+import { lpHistory, lpToday, nick, records, signed, when } from "./league.js";
 import { catalog } from "./catalog.js";
 import { resident } from "./residents.js";
 
@@ -25,7 +26,15 @@ export function crest(rating) {
   return `<img class="crest" alt="" src="https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/images/ranked-emblem/emblem-${tier}.png" onerror="this.hidden=true">`;
 }
 
-export function makeViews({ avatar, icon, esc, name, dateLabel, chip }) {
+export function makeViews({
+  avatar,
+  icon,
+  esc,
+  name,
+  dateLabel,
+  chip,
+  compName,
+}) {
   function feed(events, kind, limit, preview = false) {
     const list = events
       .map((e, i) => ({ ...e, i }))
@@ -46,26 +55,44 @@ export function makeViews({ avatar, icon, esc, name, dateLabel, chip }) {
       ${list.length > limit && !preview ? '<button class="more" onclick="moreStories()">Show more ' + icon("chevron-down") + "</button>" : ""}</div>`;
   }
 
-  function chart(roster, days, hidden) {
-    const cutoff = days ? Date.now() - days * 86400000 : 0;
-    const series = roster
-      .map((p, i) => {
-        const points = [];
-        for (const { game: g, before, after } of ladder(p)) {
-          if (!g.time || when(g) < cutoff) continue;
-          if (before) points.push({ time: g.time, ...before });
-          if (after) points.push({ time: when(g), ...after });
-        }
-        return { p, i, points };
+  function mountChart(root, crew, options, open) {
+    if (!root) return;
+    const { days, hidden } = options;
+    const { series, visible, peak, gain, loss } = lpHistory(crew, days, hidden);
+    const legend = `<div class="legend">${series
+      .map(({ player, index, rows, change, measured, total }) => {
+        const first = rows[0].points[0],
+          last = rows.at(-1).points.at(-1);
+        const hint = `${dateLabel(first.time)} · ${first.rating.label} → ${dateLabel(last.time)} · ${last.rating.label}`;
+        return `<button type="button" data-line="${index}" aria-pressed="${!hidden.has(player.id)}" style="--line:${hue(player)}" title="${esc(hint)}"><span></span>${name(player)} <strong>${change == null ? "—" : signed(change) + " LP"}</strong><small aria-label="${measured} of ${total} games measured">${measured}/${total}</small></button>`;
       })
-      .filter((s) => s.points.length);
-    const visible = series.filter((s) => !hidden.has(s.p.id));
-    const all = visible.flatMap((s) => s.points);
-    if (!series.length)
-      return "<p>Rank history will appear after the first tracked ranked game.</p>";
-    const low = Math.floor(Math.min(...all.map((p) => p.score)) / 400) * 400;
-    const high =
-      Math.ceil((Math.max(...all.map((p) => p.score)) + 1) / 400) * 400;
+      .join("")}</div>`;
+    function render(content) {
+      root.innerHTML = content + legend;
+      root.querySelectorAll("[data-line]").forEach((button) => {
+        button.onclick = () => {
+          const key = crew[button.dataset.line].id;
+          if (hidden.has(key)) hidden.delete(key);
+          else hidden.add(key);
+          mountChart(root, crew, options, open);
+          root
+            .querySelector(`[data-line="${button.dataset.line}"]`)
+            ?.focus({ preventScroll: true });
+        };
+      });
+    }
+    if (!visible.length) {
+      render(
+        series.length
+          ? "<p>Select a player to show their rank.</p>"
+          : "<p>No rank readings in this period.</p>",
+      );
+      return;
+    }
+    const all = visible.flatMap((row) => row.points);
+    const scores = all.map((point) => point.rating.score);
+    const low = Math.floor(Math.min(...scores) / 400) * 400;
+    const high = Math.ceil((Math.max(...scores) + 1) / 400) * 400;
     const min = Math.min(...all.map((p) => p.time)),
       max = Math.max(...all.map((p) => p.time));
     const x = (t) =>
@@ -79,41 +106,154 @@ export function makeViews({ avatar, icon, esc, name, dateLabel, chip }) {
           })
         : day(t);
     const grid = [];
-    if (all.length)
-      for (let n = low; n <= high; n += 400)
-        grid.push(
-          `<text x="0" y="${y(n) + 4}">${n > 2800 ? "M+" + (n - 2800) : scoreLabel(n)}</text><path d="M93 ${y(n)}H589" stroke="#ffffff20"/>`,
+    const step = 400 * Math.max(1, Math.ceil((high - low) / 2400));
+    for (let n = low; n <= high; n += step)
+      grid.push(
+        `<text x="0" y="${y(n) + 4}">${n > 2800 ? "M+" + (n - 2800) : scoreLabel(n)}</text><path d="M93 ${y(n)}H589" stroke="#ffffff20"/>`,
+      );
+    const coords = (point) => x(point.time) + "," + y(point.rating.score);
+    const lines = series
+      .filter((s) => !hidden.has(s.player.id))
+      .map(({ player, rows }) => {
+        const solid = [],
+          gaps = [],
+          dots = [];
+        let prior;
+        for (const { points, gap } of rows) {
+          if (gap) gaps.push("M" + coords(prior) + "L" + coords(points[0]));
+          solid.push(
+            (gap || !prior ? "M" : "L") + points.map(coords).join("L"),
+          );
+          prior = points.at(-1);
+          dots.push(
+            `<circle cx="${x(prior.time)}" cy="${y(prior.rating.score)}" r="3.5"/>`,
+          );
+        }
+        return `<g stroke="${hue(player)}" fill="${hue(player)}">
+        <path d="${solid.join("")}" stroke-linejoin="round" stroke-width="3" fill="none"/>
+        <path d="${gaps.join("")}" stroke-dasharray="5 6" fill="none" stroke-width="2" opacity=".6"/>
+        ${dots.join("")}</g>`;
+      })
+      .join("");
+    const jumps = [
+      [
+        "Peak",
+        peak.row,
+        peak.point,
+        String(peak.point.rating.label ?? peak.point.rating.score).split(
+          " · ",
+        )[0],
+      ],
+      ["Best", gain, gain?.points.at(-1), gain && signed(gain.delta) + " LP"],
+      ["Worst", loss, loss?.points.at(-1), loss && signed(loss.delta) + " LP"],
+    ].filter(([, row]) => row);
+    render(`<svg viewBox="0 0 600 210" tabindex="0" role="slider" aria-label="Ranked game" aria-description="Select or drag to inspect a point. Use the arrow keys to move between games and Enter to open a recap. Dashed lines mark gaps." aria-valuemin="1" aria-valuemax="${visible.length}">
+       ${grid.join("")}${lines}
+       <text x="92" y="204">${tick(min)}</text>${max !== min ? `<text text-anchor="end" x="588" y="204">${tick(max)}</text>` : ""}
+       <path class="lp-cross" stroke="white" stroke-dasharray="3 5" opacity=".6"/>
+       <circle class="lp-cursor" r="7" stroke="white" stroke-width="2.5"/>
+      </svg>
+      <div class="lp-review">
+        <button aria-label="Earlier ranked game">${icon("chevron-left")}</button>
+        <button class="lp-game"></button>
+        <button aria-label="Later ranked game">${icon("chevron-right")}</button>
+      </div>
+      <div class="lp-jumps">${jumps.map(([title, row, , text], i) => `<button data-jump="${i}" title="${name(row.player)} · ${title} · ${dateLabel(when(row.game))}">${title} <b style="color:${hue(row.player)}">${esc(text)}</b></button>`).join("")}</div>`);
+    root.insertAdjacentHTML(
+      "beforeend",
+      "<sub>LP between first and last readings · Games measured / ranked games</sub>",
+    );
+    lucide.createIcons({ root });
+    const plot = root.querySelector("svg[role=slider]");
+    const cursor = plot.querySelector(".lp-cursor");
+    const cross = plot.querySelector(".lp-cross");
+    const [prev, review, next] = root.querySelectorAll(".lp-review button");
+    let index, selected;
+    function pick(i, point = visible[i]?.points.at(-1), remember = true) {
+      const row = visible[i];
+      if (!row || point === selected) return;
+      index = i;
+      selected = point;
+      if (remember)
+        options.selection = { id: row.player.id, mid: row.game.mid };
+      const { player, game, delta, before, after } = row;
+      const change = delta === null ? "LP —" : signed(delta) + " LP";
+      const label = `${nick(player)}, #${game.placement}, ${dateLabel(when(game))}, ${change}`;
+      plot.setAttribute("aria-valuenow", i + 1);
+      plot.setAttribute("aria-valuetext", label);
+      cursor.setAttribute("cx", x(point.time));
+      cursor.setAttribute("cy", y(point.rating.score));
+      cursor.setAttribute("fill", hue(player));
+      cross.setAttribute("d", `M${x(point.time)} 20V180`);
+      prev.disabled = i === 0;
+      next.disabled = i === visible.length - 1;
+      review.dataset.mid = game.mid;
+      review.title = `Open match · ${before?.label ?? "—"} → ${after?.label ?? "—"}`;
+      review.setAttribute("aria-label", "Open match for " + label);
+      review.innerHTML = `${chip(game.placement)}
+        <span class="lp-player"><b style="color:${hue(player)}">${name(player)}</b><span class="lp-comp">${esc(compName(board(game)))}</span><sub>${dateLabel(when(game))}</sub></span>
+        <span class="lp-result"><b class="${color(delta)}">${change}</b><sub>${!after || point !== row.points.at(-1) ? "Start · " : ""}${esc(point.rating.label)}</sub></span>`;
+      root
+        .querySelectorAll("[data-jump]")
+        .forEach((b) =>
+          b.classList.toggle("picked", jumps[b.dataset.jump][2] === point),
         );
-    return `<div class="chart">
-      ${
-        all.length
-          ? `<svg viewBox="0 0 600 210" role="img" aria-label="Tracked rank over time">
-       ${grid.join("")}
-       ${visible
-         .map(
-           ({ p, points: a }) => `<g stroke="${hue(p)}" fill="${hue(p)}">
-         <polyline points="${a.map((q) => x(q.time) + "," + y(q.score)).join(" ")}" stroke-width="3" stroke-linejoin="round" fill="none"/>
-         ${a.map((q, j) => `<circle cx="${x(q.time)}" cy="${y(q.score)}" r="${j === a.length - 1 ? 5 : 3}"><title>${name(p)} · ${dateLabel(q.time)} · ${esc(q.label)}</title></circle>`).join("")}</g>`,
-         )
-         .join("")}
-       <text x="92" y="204">${tick(min)}</text><text text-anchor="end" x="588" y="204">${tick(max)}</text>
-      </svg>`
-          : "<p>Select a player to show their rank.</p>"
+    }
+    review.onclick = () => open(visible[index].game.mid);
+    prev.onclick = () => pick(index - 1);
+    next.onclick = () => pick(index + 1);
+    root.querySelectorAll("[data-jump]").forEach((b) => {
+      const [, row, point] = jumps[b.dataset.jump];
+      b.onclick = () => pick(visible.indexOf(row), point);
+    });
+    plot.onkeydown = (e) => {
+      const step = {
+        ArrowLeft: index - 1,
+        ArrowRight: index + 1,
+        ArrowDown: index - 1,
+        ArrowUp: index + 1,
+        Home: 0,
+        End: visible.length - 1,
+      };
+      if (e.key === "Enter" || e.key === " ") review.click();
+      else if (Object.hasOwn(step, e.key)) pick(step[e.key]);
+      else return;
+      e.preventDefault();
+    };
+    function nearest(e) {
+      const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+        plot.getScreenCTM().inverse(),
+      );
+      let closest = Infinity,
+        pos = 0;
+      for (let i = 0; i < visible.length; i++) {
+        const point = visible[i].points.at(-1);
+        const d =
+          (x(point.time) - at.x) ** 2 + (y(point.rating.score) - at.y) ** 2;
+        if (d <= closest) {
+          closest = d;
+          pos = i;
+        }
       }
-      <div class="legend">${series
-        .map(({ p, i, points }) => {
-          const change = points.at(-1).score - points[0].score;
-          return `<button onclick="toggleSeries(${i})" aria-pressed="${!hidden.has(p.id)}" style="--line:${hue(p)}"><span></span>${name(p)} <strong>${points.length > 1 ? signed(change) + " LP" : "—"}</strong></button>`;
-        })
-        .join("")}</div></div>`;
+      pick(pos);
+    }
+    plot.onpointerdown = (e) => {
+      if (e.button !== 0) return;
+      plot.setPointerCapture(e.pointerId);
+      nearest(e);
+    };
+    plot.onpointermove = (e) => {
+      if (e.buttons === 1 && plot.hasPointerCapture(e.pointerId)) nearest(e);
+    };
+    const saved = visible.findIndex(
+      (r) =>
+        r.player.id === options.selection?.id &&
+        r.game.mid === options.selection.mid,
+    );
+    pick(saved === -1 ? visible.length - 1 : saved, undefined, false);
   }
 
-  function activity(
-    crew,
-    events,
-    { days, kind, limit, hidden },
-    preview = false,
-  ) {
+  function activity(events, { days, kind, limit }, preview = false) {
     return `<div class="activity-grid ${preview ? "preview" : ""}">
      <div class="card feed"><div class="section-heading"><h2>${icon("activity")} Squad activity</h2>
      ${preview ? "" : '<select aria-label="Activity type" onchange="storyFilter(this.value)">' + ["All", "Results", "Streaks", "Titles"].map((k) => `<option ${k === kind ? "selected" : ""}>${k}</option>`).join("") + "</select>"}</div>
@@ -130,8 +270,7 @@ export function makeViews({ avatar, icon, esc, name, dateLabel, chip }) {
            `<option value="${n}" ${days === n ? "selected" : ""}>${t}</option>`,
        )
        .join("")}</select></div>
-     ${chart(crew, days, hidden)}
-     <sub>Tracked ranked games · Change over the selected period</sub>
+     <div class="chart"></div>
      <button class="more" onclick="podiumHistory(0)">Podium history ${icon("arrow-right")}</button></div></div>`;
   }
 
@@ -221,5 +360,13 @@ export function makeViews({ avatar, icon, esc, name, dateLabel, chip }) {
       )
       .join("")}</div>`;
   }
-  return { activity, duel, recordBook, movement, panelHistory, ladderStatus };
+  return {
+    mountChart,
+    activity,
+    duel,
+    recordBook,
+    movement,
+    panelHistory,
+    ladderStatus,
+  };
 }
