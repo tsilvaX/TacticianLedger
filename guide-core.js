@@ -28,6 +28,29 @@ export function coreUnits(catalog, comp) {
   );
 }
 
+// Use Academy evidence alone for discovery. A statistical sample on an
+// incidental board unit shouldn't turn that comp into an artifact match.
+export function artifactMatches(catalog, comp, keys) {
+  const matches = [];
+  const players = lineup(catalog, comp);
+  for (const key of keys) {
+    const item = catalog.items[key];
+    if (item?.type !== "ornns" || !item.tier) continue;
+    for (const p of players) {
+      const fit = academyFit(catalog, comp, p, key);
+      const carry = p.id === comp.carry;
+      if (!fit || (fit !== "Guide" && !carry && p.gear.length < 3)) continue;
+      matches.push({ key, id: p.id, fit, carry, tier: item.tier });
+    }
+  }
+  return matches.sort(
+    (a, b) =>
+      Number(b.fit === "Guide") - Number(a.fit === "Guide") ||
+      tierOrder.indexOf(a.tier) - tierOrder.indexOf(b.tier) ||
+      Number(b.carry) - Number(a.carry),
+  );
+}
+
 // Never pool observations with expert rankings into an invented score.
 export function academyFit(catalog, comp, player, key) {
   if (player.gear.includes(key) || comp.alternatives[player.id]?.includes(key))

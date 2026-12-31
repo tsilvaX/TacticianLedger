@@ -51,38 +51,91 @@
     </header>
     <div id="initial" role="status">Loading TFT Academy guides…</div>
     <main hidden>
-      <aside class="panel">
-        <div class="title">
-          <h2>Comps <small id="count"></small></h2>
-          <button
-            class="icon"
-            id="pins"
-            aria-label="Show pinned comps"
-            title="Show pinned comps"
-          ></button>
-        </div>
-        <label class="search"
-          ><svg viewBox="0 0 24 24">
-            <circle cx="10.5" cy="10.5" r="7" />
-            <path d="m16 16 5 5" /></svg
-          ><input
-            type="search"
-            placeholder="Comp or champion"
-            aria-label="Find a comp or champion"
-            id="query"
-            autocomplete="off"
-        /></label>
-        <div id="comps"></div>
+      <aside id="finder">
+        <section class="panel" id="artifacts">
+          <div class="title">
+            <button id="fold" aria-controls="artifactBody" aria-expanded="true">
+              <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>Artifact
+              finder <small id="filterCount"></small>
+            </button>
+            <button id="resetArtifacts" class="link">Clear</button>
+            <button id="exitFinder" aria-label="Close comp finder" class="icon">
+              ✕
+            </button>
+          </div>
+          <div id="artifactBody">
+            <label class="search">
+              <svg viewBox="0 0 24 24">
+                <circle cx="10.5" cy="10.5" r="7" />
+                <path d="m16 16 5 5" />
+              </svg>
+              <input
+                type="search"
+                placeholder="Filter artifacts"
+                aria-label="Filter artifacts"
+                id="artifactQuery"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </label>
+            <div id="legend" aria-label="Artifact tiers from TFT Academy"></div>
+            <div id="finderMessage" hidden role="status"></div>
+          </div>
+        </section>
+        <div
+          class="grip"
+          id="filterGrip"
+          role="separator"
+          tabindex="0"
+          aria-label="Resize artifacts and comps"
+          aria-controls="artifacts lineup"
+        ></div>
+        <section class="panel" id="lineup">
+          <div class="title">
+            <h2>Comps <small id="count"></small></h2>
+            <button
+              class="icon"
+              id="pins"
+              aria-label="Show pinned comps"
+              title="Show pinned comps"
+            ></button>
+          </div>
+          <label class="search"
+            ><svg viewBox="0 0 24 24">
+              <circle cx="10.5" cy="10.5" r="7" />
+              <path d="m16 16 5 5" /></svg
+            ><input
+              type="search"
+              placeholder="Comp or champion"
+              aria-label="Find a comp or champion"
+              id="query"
+              autocomplete="off"
+          /></label>
+          <div id="comps"></div>
+        </section>
       </aside>
       <div class="middle">
         <section id="formation" class="panel">
           <div class="compact">
-            <select id="compactComp" aria-label="Choose comp"></select
+            <button id="compactComp" aria-haspopup="dialog">
+              <svg viewBox="0 0 24 24">
+                <circle cx="10.5" cy="10.5" r="7" />
+                <path d="m16 16 5 5" />
+              </svg>
+              Find comps &amp; artifacts <small></small></button
             ><button id="collapse">Hide board</button>
           </div>
           <div id="headline" class="title"></div>
           <div id="board"></div>
         </section>
+        <div
+          class="grip"
+          id="boardGrip"
+          role="separator"
+          tabindex="0"
+          aria-label="Resize board and key units"
+          aria-controls="formation units"
+        ></div>
         <section id="units" class="panel">
           <div class="title">
             <h2>Key units</h2>
@@ -128,9 +181,17 @@
           </div>
           <div id="ranking"></div>
         </section>
+        <div
+          class="grip"
+          id="trioGrip"
+          role="separator"
+          tabindex="0"
+          aria-label="Resize offers and item trios"
+          aria-controls="choice trios"
+        ></div>
         <section id="trios" class="panel">
           <div class="title">
-            <h2>Item trios</h2>
+            <h2>Item trios <small id="totalTrios"></small></h2>
             <select id="holder" aria-label="Trio champion"></select>
             <select id="sort" aria-label="Sort item trios">
               <option value="avg">Best avg</option>
@@ -156,10 +217,16 @@
             <span>Build</span><span>Replaces</span><span>Avg</span
             ><span>Top 4</span><span>Games</span>
           </div>
-          <div id="builds"></div>
+          <div
+            id="builds"
+            tabindex="0"
+            role="region"
+            aria-label="Scroll item trios"
+          ></div>
           <div id="attribution"></div>
         </section>
       </div>
+      <dialog id="finderDialog" aria-label="Comp and artifact finder"></dialog>
     </main>
     <div id="tip" role="tooltip" hidden></div>
     <dialog id="details">

@@ -7,6 +7,7 @@ import { guideResponse } from "./api/guide.js";
 import { catalog as known } from "./catalog.js";
 import {
   average,
+  artifactMatches,
   builds,
   coreUnits,
   lineup,
@@ -177,4 +178,83 @@ test("show real trios with the required item, exact swap, sample and partner fil
     [],
   );
   assert.deepEqual(builds(fixture, undefined, player, key), []);
+});
+test("artifact discovery matches any selected key and excludes incidental units and statistical guesses", () => {
+  const item = { type: "ornns", tier: "S", holders: ["main", "utility"] };
+  const c = {
+    units: Object.fromEntries(
+      ["main", "utility", "tank", "alt"].map((k) => [
+        k,
+        { cost: 3, preferred: [] },
+      ]),
+    ),
+    items: {
+      one: item,
+      two: { ...item, holders: ["tank"] },
+      explicit: { ...item, holders: [], tier: "B" },
+      other: { ...item, holders: [] },
+      radiant: { ...item, type: "radiants" },
+    },
+  };
+  const board = {
+    carry: "main",
+    board: [
+      { id: "main", gear: ["a", "b"] },
+      { id: "utility", gear: ["oneA", "b"] },
+      { id: "tank", gear: ["a", "b", "c"] },
+      { id: "alt", gear: [] },
+    ],
+    alternatives: { alt: ["explicit"] },
+  };
+  assert.deepEqual(
+    artifactMatches(c, board, ["one"]).map((x) => x.id),
+    ["main"],
+  );
+  assert.deepEqual(
+    artifactMatches(c, board, ["two"]).map((x) => x.id),
+    ["tank"],
+  );
+  assert.deepEqual(
+    artifactMatches(c, board, ["other", "radiant", "missing"]),
+    [],
+  );
+  assert.deepEqual(
+    artifactMatches(c, board, ["one", "two", "explicit"]).map((x) => [
+      x.id,
+      x.fit,
+    ]),
+    [
+      ["alt", "Guide"],
+      ["main", "Academy"],
+      ["tank", "Academy"],
+    ],
+  );
+});
+
+test("every finder match is supported by the Academy comp or item/unit data", () => {
+  const keys = Object.keys(catalog.items).filter(
+    (key) => catalog.items[key].type === "ornns" && catalog.items[key].tier,
+  );
+  let n = 0;
+  for (const c of catalog.comps) {
+    for (const m of artifactMatches(catalog, c, keys)) {
+      n++;
+      const p = c.board.find((p) => p.id === m.id);
+      assert.ok(p);
+      assert.equal(m.tier, catalog.items[m.key].tier);
+      if (m.fit === "Guide")
+        assert.ok(
+          p.gear.includes(m.key) || c.alternatives[m.id]?.includes(m.key),
+        );
+      else {
+        assert.equal(m.fit, "Academy");
+        assert.ok(p.id === c.carry || p.gear.length === 3);
+        assert.ok(
+          catalog.units[p.id].preferred.includes(m.key) ||
+            catalog.items[m.key].holders.includes(p.id),
+        );
+      }
+    }
+  }
+  assert.ok(n > 0);
 });

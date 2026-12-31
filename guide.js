@@ -1,9 +1,12 @@
+import { setupLayout } from "./guide-layout.js";
 import {
   tierOrder,
+  artifactMatches,
   normalize,
   average,
   lineup,
   coreUnits,
+  academyFit,
   recommendations,
   builds,
   matchItems,
@@ -16,7 +19,6 @@ const esc = (value) =>
     .replaceAll('"', "&quot;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
-const clean = (s, len = 24) => (s.length > len ? s.slice(0, len - 1) + "…" : s);
 const stamp = (date) =>
   new Date(date).toLocaleString([], {
     month: "short",
@@ -64,6 +66,15 @@ let catalog,
   kind = "ornns",
   pinned = false,
   normal = false;
+let trioList, fromFinder;
+// Ignore identical live responses so keyboard focus and scroll positions survive.
+const lastMarkup = new WeakMap();
+function fill(id, html) {
+  const node = $(id);
+  if (lastMarkup.get(node) === html) return;
+  node.innerHTML = html;
+  lastMarkup.set(node, html);
+}
 const pins = new Set(recall("pins") || []);
 let wanted =
   new URL(location.href).searchParams.get("comp") ||
@@ -71,9 +82,9 @@ let wanted =
   "set-19-ionic-spazz";
 const boards = () => lineup(catalog, comp);
 const units = () => coreUnits(catalog, comp);
-const specials = () =>
+const specials = (type = kind) =>
   Object.keys(catalog.items)
-    .filter((k) => catalog.items[k].type === kind && catalog.items[k].tier)
+    .filter((k) => catalog.items[k].type === type && catalog.items[k].tier)
     .sort((a, b) => catalog.items[a].order - catalog.items[b].order);
 const name = (id) => catalog.units[id].name;
 const itemName = (key) => catalog.items[key].name;
@@ -118,44 +129,243 @@ const ranked = () =>
   [...catalog.comps].sort(
     (a, b) => tierOrder.indexOf(a.tier) - tierOrder.indexOf(b.tier),
   );
-function renderList(scroll = false) {
-  const q = normalize($("query").value);
-  const rows = ranked().filter(
-    (c) =>
-      (!pinned || pins.has(c.slug)) &&
-      (!q ||
-        normalize(
-          [c.title, c.style, ...c.board.map((p) => name(p.id))].join(" "),
-        ).includes(q)),
-  );
-  $("count").textContent = rows.length;
-  $("pins").classList.toggle("saved", pinned);
-  $("pins").setAttribute("aria-pressed", pinned);
+
+const finder = $("finder"),
+  finderDialog = $("finderDialog");
+const compact = matchMedia("(max-width:1100px)");
+let artifacts = [],
+  artifactKeys = [],
+  listRows = [],
+  finderTimer;
+function mountFinder() {
+  if (compact.matches) finderDialog.append(finder);
+  else {
+    if (finderDialog.open) finderDialog.close();
+    document.querySelector("main").prepend(finder);
+  }
+}
+compact.addEventListener("change", mountFinder);
+mountFinder();
+$("compactComp").onclick = () => finderDialog.showModal();
+$("exitFinder").onclick = () => finderDialog.close();
+finderDialog.addEventListener("click", (e) => {
+  if (e.target === finderDialog) finderDialog.close();
+});
+$("fold").onclick = () => {
+  const folded = !$("artifactBody").hidden;
+  $("artifactBody").hidden = folded;
+  $("fold").setAttribute("aria-expanded", String(!folded));
+  save("folded", folded);
+};
+if (recall("folded")) {
+  $("artifactBody").hidden = true;
+  $("fold").setAttribute("aria-expanded", "false");
+}
+
+function indexCatalog() {
+  artifactKeys = specials("ornns");
+  artifacts = artifacts.filter((k) => artifactKeys.includes(k));
+  // Keep each search result mounted while filtering and switching comps.
+  listRows = ranked().map((c) => ({
+    c,
+    query: normalize(
+      [c.title, c.style, ...c.board.map((p) => name(p.id))].join(" "),
+    ),
+    matches: artifactMatches(catalog, c, artifactKeys),
+  }));
   $("comps").innerHTML =
-    rows
+    listRows
       .map(
-        (c) => `<div class="entry ${c.slug === comp.slug ? "current" : ""}">
-    <button class="open" data-comp="${c.slug}" aria-pressed="${c.slug === comp.slug}">
-      ${tier(c.tier)}${c.carry ? portrait(c.carry, true) : ""}
-      <span><b title="${esc(c.title)}">${esc(c.title)}</b><small>${esc(c.style)}</small></span>
+        ({ c }) => `<div class="entry">
+    <button class="open" data-comp="${c.slug}">
+      ${tier(c.tier)}${portrait(c.carry, true)}
+      <span><b>${esc(c.title)}</b><small></small></span>
     </button>
-    <button class="icon pin ${pins.has(c.slug) ? "saved" : ""}" data-pin="${c.slug}" aria-label="${pins.has(c.slug) ? "Unpin" : "Pin"} ${esc(c.title)}">${star}</button>
+    <button class="icon pin" data-pin="${c.slug}">${star}</button>
   </div>`,
       )
-      .join("") ||
-    `<p class="empty">${pinned ? "Star a comp to pin it here." : "No matching comps."}</p>`;
+      .join("") + '<p class="empty" id="noComps" hidden></p>';
+  listRows.forEach((r, i) => {
+    r.el = $("comps").children[i];
+    r.open = r.el.querySelector(".open");
+    r.pin = r.el.querySelector(".pin");
+  });
+  $("legend").innerHTML = [...tierOrder]
+    .map((t) => {
+      const group = artifactKeys.filter((key) => catalog.items[key].tier === t);
+      if (!group.length) return "";
+      return `<div class="tierline">${tier(t)}<div>${group
+        .map((key) => {
+          const hits = listRows.filter((r) =>
+            r.matches.some((m) => m.key === key),
+          );
+          const holders = [
+            ...new Set(
+              hits.flatMap((r) =>
+                r.matches.filter((m) => m.key === key).map((m) => name(m.id)),
+              ),
+            ),
+          ];
+          const label = t + " · " + itemName(key);
+          const note =
+            hits.length +
+            " comps" +
+            (holders.length ? " · " + holders.join(", ") : "");
+          return `<button class="item" data-artifact="${key}" aria-label="${esc("Find comps for " + itemName(key))}" ${info(label, note)}>${img(key)}</button>`;
+        })
+        .join("")}</div></div>`;
+    })
+    .join("");
+  updateFinder();
+}
 
-  if (scroll) {
-    const cur = $("comps").querySelector(".current");
-    if (cur && cur.offsetTop + cur.offsetHeight > $("comps").clientHeight)
-      $("comps").scrollTop = cur.offsetTop;
+function renderList(scroll = false) {
+  const q = normalize($("query").value);
+  let shown = 0,
+    current;
+  for (const { c, query, el, open, pin, hits } of listRows) {
+    const starred = pins.has(c.slug);
+    el.hidden =
+      (pinned && !starred) ||
+      !query.includes(q) ||
+      (!!artifacts.length && !hits.length);
+    if (el.hidden) continue;
+    shown++;
+    const active = c.slug === comp?.slug;
+    if (active) current = el;
+    el.classList.toggle("current", active);
+    open.setAttribute("aria-pressed", active);
+    pin.classList.toggle("saved", starred);
+    pin.setAttribute("aria-label", (starred ? "Unpin " : "Pin ") + c.title);
   }
+  $("count").textContent = shown;
+  $("pins").classList.toggle("saved", pinned);
+  $("pins").setAttribute("aria-pressed", pinned);
+  $("noComps").hidden = shown > 0;
+  $("noComps").textContent = pinned
+    ? "No pinned comps match."
+    : "No matching comps.";
+  if (
+    scroll &&
+    current &&
+    current.offsetTop + current.offsetHeight > $("comps").clientHeight
+  )
+    $("comps").scrollTop =
+      current.offsetTop + current.offsetHeight - $("comps").clientHeight;
+}
+
+function revealItem(id, data, key) {
+  if (!key) return;
+  const box = $(id);
+  const button = box.querySelector("[data-" + data + '="' + key + '"]');
+  if (!button || box.scrollHeight <= box.clientHeight) return;
+  const r = button.getBoundingClientRect(),
+    parent = box.getBoundingClientRect();
+  if (r.top < parent.top || r.bottom > parent.bottom)
+    box.scrollTop += r.top - parent.top - 4;
+}
+function narrowArtifacts() {
+  const text = $("artifactQuery").value;
+  const matching = matchItems(catalog.items, artifactKeys, text);
+  if (text) revealItem("legend", "artifact", matching[0]);
+  $("resetArtifacts").disabled = !text && !artifacts.length;
+  for (const el of $("legend").querySelectorAll("[data-artifact]")) {
+    const key = el.dataset.artifact;
+    el.classList.toggle(
+      "dim",
+      !matching.includes(key) && !artifacts.includes(key),
+    );
+    el.setAttribute("aria-pressed", artifacts.includes(key));
+  }
+  return matching;
+}
+function updateFinder() {
+  narrowArtifacts();
+  $("filterCount").textContent = artifacts.length
+    ? artifacts.length + "/4"
+    : "";
+  $("compactComp").querySelector("small").textContent = artifacts.length
+    ? "(" + artifacts.length + ")"
+    : "";
+  for (const r of listRows) {
+    const hits = (r.hits = r.matches.filter((m) => artifacts.includes(m.key)));
+    const { c, open } = r;
+    if (artifacts.length && !hits.length) continue;
+    const holder = hits[0]?.id || c.carry;
+
+    const groups = new Map();
+    for (const match of hits) {
+      if (!groups.has(match.id)) groups.set(match.id, []);
+      groups.get(match.id).push(match);
+    }
+    const subtitle = open.querySelector("small");
+    const previous = open.querySelector(".portrait");
+    if (previous.dataset.id !== holder) {
+      previous.outerHTML = portrait(holder, true);
+      open.querySelector(".portrait").dataset.id = holder;
+    }
+    subtitle.innerHTML = hits.length
+      ? [...groups]
+          .map(
+            ([id, pairs]) =>
+              `<span class="route">${pairs.map((h) => img(h.key)).join("")}<span>${esc(name(id))}</span></span>`,
+          )
+          .join("")
+      : esc(c.style);
+    open.dataset.tip = c.tier + " · " + c.title;
+    open.dataset.note = hits.length
+      ? hits
+          .map((h) => itemName(h.key) + " → " + name(h.id) + " (" + h.fit + ")")
+          .join(" · ")
+      : c.style;
+    open.setAttribute("aria-label", c.title + " · " + open.dataset.note);
+  }
+  renderList();
+}
+function applyFilter(next) {
+  clearTimeout(finderTimer);
+  $("finderMessage").hidden = true;
+  if (next.length > 4) {
+    $("finderMessage").textContent = "Choose up to four artifacts.";
+    $("finderMessage").hidden = false;
+    finderTimer = setTimeout(() => ($("finderMessage").hidden = true), 2200);
+    return;
+  }
+  artifacts = next;
+  $("artifactQuery").value = "";
+  $("comps").scrollTop = 0;
+  if (!next.length) $("legend").scrollTop = 0;
+  updateFinder();
+}
+$("resetArtifacts").onclick = () => applyFilter([]);
+$("legend").onclick = (e) => {
+  const key = e.target.closest("[data-artifact]")?.dataset.artifact;
+  if (key)
+    applyFilter(
+      artifacts.includes(key)
+        ? artifacts.filter((k) => k !== key)
+        : [...artifacts, key],
+    );
+};
+$("artifactQuery").oninput = narrowArtifacts;
+$("artifactQuery").onkeydown = (e) => {
+  if (e.key !== "Enter") return;
+  const found = narrowArtifacts();
+  if (found.length === 1) applyFilter([...new Set([...artifacts, found[0]])]);
+};
+function openResult(slug) {
+  const match = listRows.find((r) => r.c.slug === slug)?.hits[0];
+  if (match) {
+    kind = "ornns";
+    offers = [...artifacts];
+    $("find").value = "";
+  }
+  if (finderDialog.open) finderDialog.close();
+  choose(slug, false, match);
 }
 
 function renderBoard() {
-  $("compactComp").innerHTML = ranked()
-    .map((c) => option(c.slug, c.tier + " · " + c.title, comp.slug))
-    .join("");
+  $("tiers").dataset.kind = "";
   $("headline").innerHTML =
     `${tier(comp.tier)}<h2>${esc(comp.title)}</h2><small>${esc(comp.style)}</small>${link(acUrl + "comps/" + comp.slug, "TFT Academy")}`;
   const byHex = new Map(comp.board.map((p) => [p.hex, p]));
@@ -219,16 +429,18 @@ function fitNote(x) {
   );
 }
 function renderUnits() {
-  $("priorities").innerHTML = units()
-    .map(({ id }) => {
-      const picks = recommendations(
-        catalog,
-        comp,
-        stats,
-        Object.keys(catalog.items).filter((k) => catalog.items[k].tier),
-        id,
-      );
-      return `<div class="unit ${id === focus ? "focused" : ""}">
+  fill(
+    "priorities",
+    units()
+      .map(({ id }) => {
+        const picks = recommendations(
+          catalog,
+          comp,
+          stats,
+          Object.keys(catalog.items).filter((k) => catalog.items[k].tier),
+          id,
+        );
+        return `<div class="unit ${id === focus ? "focused" : ""}">
       <button class="player" data-focus="${id}" aria-pressed="${focus === id}" ${info(holderLabel(id), "Click to focus this champion")}>${portrait(id)}<span>${esc(name(id))}<small>${esc(catalog.units[id].role)}</small></span></button>
       ${["ornns", "radiants"]
         .map((type) => {
@@ -245,8 +457,9 @@ function renderUnits() {
         })
         .join("")}
     </div>`;
-    })
-    .join("");
+      })
+      .join(""),
+  );
 }
 
 function renderTiers() {
@@ -254,6 +467,7 @@ function renderTiers() {
     el.setAttribute("aria-pressed", el.dataset.type === kind);
   const keys = specials();
   const matches = matchItems(catalog.items, keys, $("find").value);
+  if ($("find").value) revealItem("tiers", "key", matches[0]);
   if ($("tiers").dataset.kind === kind) {
     for (const el of $("tiers").querySelectorAll("[data-key]")) {
       el.classList.toggle("dim", !matches.includes(el.dataset.key));
@@ -262,6 +476,7 @@ function renderTiers() {
     return;
   }
   $("tiers").dataset.kind = kind;
+  const onBoard = boards();
   $("tiers").innerHTML = [...tierOrder]
     .map((t) => {
       const items = keys.filter((k) => catalog.items[k].tier === t);
@@ -270,10 +485,9 @@ function renderTiers() {
         .map((k) => {
           const active = offers.includes(k);
           const holders = catalog.items[k].holders.map(name);
-          const match = recommendations(catalog, comp, stats, [k])[0];
-          const boardFit = match.holders
-            .filter((h) => h.fit === "Guide" || h.fit === "Academy")
-            .map((h) => name(h.id));
+          const boardFit = onBoard
+            .filter((p) => academyFit(catalog, comp, p, k))
+            .map((p) => name(p.id));
           const note = boardFit.length
             ? "On board · " + boardFit.join(", ")
             : holders.length
@@ -294,6 +508,11 @@ function renderRanking() {
     picked ? offers : specials(),
     focus,
   );
+  if (fromFinder) {
+    const pick = all.find((x) => x.key === fromFinder.key);
+    const hit = pick?.holders.find((x) => x.id === fromFinder.id && x.fit);
+    if (hit) Object.assign(pick, hit);
+  }
   const top = picked ? all : all.filter((x) => x.fit).slice(0, 4);
   const chosen = top.find((x) => x.key === selected) ?? top[0];
   const id =
@@ -302,9 +521,11 @@ function renderRanking() {
   $("offerTitle").textContent = picked
     ? "Your options · " + offers.length + "/4"
     : "Top matches";
-  $("scope").innerHTML = options(focus, true);
+  fill("scope", options(focus, true));
   $("clear").disabled = !focus && !picked && !selected && !normal && !inspected;
-  $("ranking").innerHTML =
+  $("choice").style.setProperty("--slots", picked ? top.length : 4);
+  fill(
+    "ranking",
     top
       .map((x) => {
         const unit = x.fit || focus;
@@ -319,7 +540,8 @@ function renderRanking() {
       <span>${unit && x.row ? count(x.row[0]) : "—"}</span></button>`;
       })
       .join("") ||
-    '<p class="empty">No published matches for this unit. Select an item above to check its builds.</p>';
+      '<p class="empty">No published matches for this unit. Select an item above to check its builds.</p>',
+  );
   for (const x of top) if (x.fit) requestUnit(x.id);
   if (!chosen?.fit && !inspected && !focus && key) {
     renderBuilds(id, key, true);
@@ -337,16 +559,24 @@ function renderBuilds(id, key, noFit = false) {
   };
   const data = stats[id];
   const rows = builds(catalog, data, player, key, settings);
-  $("holder").innerHTML =
-    (noFit ? option("", "Select unit", "") : "") + options(noFit ? "" : id);
-  $("base").innerHTML = noFit
-    ? ""
-    : `<span>Guide build</span><div class="gear">${gear(player.gear) || "No items assigned"}</div><span class="sub">${esc(player.gear.map(shortItem).join(" · "))}</span>`;
+  fill(
+    "holder",
+    (noFit ? option("", "Select unit", "") : "") + options(noFit ? "" : id),
+  );
+  fill(
+    "base",
+    noFit
+      ? ""
+      : `<span>Guide build</span><div class="gear">${gear(player.gear) || "No items assigned"}</div><span class="sub">${esc(player.gear.map(shortItem).join(" · "))}</span>`,
+  );
   $("regular").setAttribute("aria-pressed", normal);
   $("regular").textContent = normal ? "Back to item" : "Standard builds";
-  $("trioKey").innerHTML = key
-    ? `${img(key)} ${esc(itemName(key))} <span>×</span>`
-    : "No required item";
+  fill(
+    "trioKey",
+    key
+      ? `${img(key)} ${esc(itemName(key))} <span>×</span>`
+      : "No required item",
+  );
   $("trioKey").disabled = !key;
   $("regular").disabled = noFit;
   $("trioKey").title = key
@@ -368,44 +598,113 @@ function renderBuilds(id, key, noFit = false) {
         ? 'Only special partners found. <button class="link" data-loosen="all">Show all builds</button>'
         : "No published trios for this combination.";
   }
-  $("builds").innerHTML = empty
-    ? `<p class="empty">${empty}</p>`
-    : rows
-        .slice(0, limit)
-        .map(({ gear: keys, row, out }) => {
-          const subtitle = player.gear.length
-            ? out.length
-              ? out.map(itemName).join(", ")
-              : "None"
-            : "No guide build";
-          const drop =
-            out.length === 1
-              ? itemName(out[0])
-              : out.length > 1
-                ? out.length + " items"
-                : player.gear.length
-                  ? "None"
-                  : "—";
-          return `<div tabindex="0" class="build" ${info(keys.map(itemName).join(" + "), "Replaces · " + subtitle)}>
-      <div class="gear">${gear(keys)}</div>
-      <span class="swap" ${info("Replaces · " + subtitle, keys.map(itemName).join(" + "))}>${out.length > 1 ? `<span class="gear">${gear(out)}</span>` : esc(drop)}</span>
-      <b>${average(row).toFixed(2)}</b><span>${((100 * row[2]) / row[0]).toFixed(1)}%</span><span class="${row[0] < 100 ? "thin" : ""}">${count(row[0])}</span>
-    </div>`;
-        })
-        .join("") +
-      (rows.length > limit
-        ? '<button class="more link" id="more">Show more</button>'
-        : "");
+  $("totalTrios").textContent = empty ? "" : count(rows.length);
+  const identity = [
+    comp.slug,
+    id,
+    key,
+    noFit,
+    settings.min,
+    settings.sort,
+    settings.all,
+  ].join("|");
+  if (
+    trioList?.identity !== identity ||
+    trioList?.data !== data ||
+    trioList?.player !== player ||
+    trioList?.empty !== empty
+  ) {
+    const same = trioList?.identity === identity;
+    const top = same ? $("builds").scrollTop : 0;
+    const shown = same ? trioList.cursor : 0;
+    trioList = { identity, player, rows, data, empty, cursor: 0 };
+    const moreSamples =
+      settings.min > 1 && data && !noFit
+        ? builds(catalog, data, player, key, { ...settings, min: 1 }).length -
+          rows.length
+        : 0;
+    trioList.tail =
+      moreSamples > 0
+        ? `<button class="more link" data-loosen="min">Include ${count(moreSamples)} smaller sample${moreSamples === 1 ? "" : "s"}</button>`
+        : "";
+    $("builds").innerHTML = empty ? `<p class="empty">${empty}</p>` : "";
+    if (!empty) appendTrios(Math.max(20, shown));
+    $("builds").scrollTop = top;
+    requestAnimationFrame(scrollCue);
+  }
   const note =
     (issues[id] || Date.now() - data?.updated > 86400000) && data
       ? "Cached · "
       : "";
-  $("attribution").innerHTML =
-    `${link("https://www.metatft.com/units/" + id, "MetaTFT")}<span>Ranked · Plat+ · 3 days · All comps</span><span class="${note ? "thin" : ""}">${data ? note + stamp(data.updated) : ""}</span>`;
+  fill(
+    "attribution",
+    `${link("https://www.metatft.com/units/" + id, "MetaTFT")}<span>Ranked · Plat+ · 3 days · All comps</span><span class="${note ? "thin" : ""}">${data ? note + stamp(data.updated) : ""}</span>`,
+  );
 }
 
-let limit = 25,
-  noticeTimer;
+let noticeTimer;
+// Append a small batch without rebuilding or moving previously visible trios.
+function appendTrios(n = 20) {
+  if (!trioList || trioList.empty) return;
+  const { rows, player, cursor, tail } = trioList;
+  if (cursor >= rows.length) return;
+  trioList.cursor = Math.min(cursor + n, rows.length);
+  const html = rows
+    .slice(cursor, trioList.cursor)
+    .map(({ gear: keys, row, out }) => {
+      const subtitle = player.gear.length
+        ? out.length
+          ? out.map(itemName).join(", ")
+          : "None"
+        : "No guide build";
+      const drop =
+        out.length === 1
+          ? itemName(out[0])
+          : out.length > 1
+            ? out.length + " items"
+            : player.gear.length
+              ? "None"
+              : "—";
+      return `<div tabindex="0" class="build" ${info(keys.map(itemName).join(" + "), "Replaces · " + subtitle)}>
+      <div class="gear">${gear(keys)}</div>
+      <span class="swap" ${info("Replaces · " + subtitle, keys.map(itemName).join(" + "))}>${out.length > 1 ? `<span class="gear">${gear(out)}</span>` : esc(drop)}</span>
+      <b>${average(row).toFixed(2)}</b><span>${((100 * row[2]) / row[0]).toFixed(1)}%</span><span class="${row[0] < 100 ? "thin" : ""}">${count(row[0])}</span>
+    </div>`;
+    })
+    .join("");
+  $("builds").insertAdjacentHTML(
+    "beforeend",
+    html + (trioList.cursor === rows.length ? tail : ""),
+  );
+}
+$("builds").addEventListener(
+  "scroll",
+  (e) => {
+    const region = e.currentTarget;
+    scrollCue();
+    if (region.scrollHeight - region.scrollTop - region.clientHeight < 300)
+      appendTrios();
+  },
+  { passive: true },
+);
+function scrollCue() {
+  const region = $("builds"),
+    badge = $("totalTrios");
+  const overflow = region.scrollHeight - region.clientHeight;
+  if (
+    overflow <= 0 &&
+    region.clientHeight &&
+    trioList &&
+    !trioList.empty &&
+    trioList.cursor < trioList.rows.length
+  ) {
+    appendTrios();
+    requestAnimationFrame(scrollCue);
+    return;
+  }
+  badge.classList.toggle("more-below", overflow - region.scrollTop > 3);
+}
+new ResizeObserver(scrollCue).observe($("builds"));
 function message(text) {
   clearTimeout(noticeTimer);
   $("message").textContent = text;
@@ -413,14 +712,14 @@ function message(text) {
   noticeTimer = setTimeout(() => ($("message").hidden = true), 3500);
 }
 function resetChoice() {
-  limit = 25;
+  $("message").hidden = true;
   $("builds").scrollTop = 0;
   inspected = selected = "";
+  fromFinder = null;
   normal = false;
 }
 function update() {
   $("tip").hidden = true;
-  $("tiers").dataset.kind = "";
   mark();
   renderUnits();
   renderTiers();
@@ -453,7 +752,7 @@ function enterItems(str) {
   update();
 }
 
-function choose(slug, scroll = false) {
+function choose(slug, scroll = false, match = null) {
   comp = catalog.comps.find((c) => c.slug === slug) || ranked()[0];
   wanted = comp.slug;
   save("comp", wanted);
@@ -462,6 +761,10 @@ function choose(slug, scroll = false) {
   history.replaceState(null, "", url);
   resetChoice();
   focus = "";
+  if (match) {
+    selected = match.key;
+    fromFinder = match;
+  }
   renderList(scroll);
   renderBoard();
   loadCore();
@@ -472,11 +775,15 @@ $("pins").onclick = () => {
   pinned = !pinned;
   renderList();
 };
-$("query").oninput = () => renderList();
-$("query").onkeydown = (e) => {
-  if (e.key === "Enter") $("comps").querySelector(".open")?.click();
+$("query").oninput = () => {
+  $("comps").scrollTop = 0;
+  renderList();
 };
-$("compactComp").onchange = (e) => choose(e.target.value);
+$("query").onkeydown = (e) => {
+  if (e.key === "Enter")
+    $("comps").querySelector(".entry:not([hidden]) .open")?.click();
+};
+
 $("collapse").onclick = () => {
   $("board").hidden = !$("board").hidden;
   $("collapse").textContent = $("board").hidden ? "Show board" : "Hide board";
@@ -510,7 +817,6 @@ function setFocus(id) {
 $("scope").onchange = (e) => setFocus(e.target.value);
 $("holder").onchange = (e) => {
   inspected = e.target.value;
-  limit = 25;
   $("builds").scrollTop = 0;
   renderRanking();
 };
@@ -524,14 +830,13 @@ $("regular").onclick = $("trioKey").onclick = () => {
 for (const id of ["sort", "min", "all"])
   $(id).onchange = () => {
     $("builds").scrollTop = 0;
-    limit = 25;
     renderRanking();
   };
 document.querySelector("main").onclick = (e) => {
   const button = e.target.closest("button");
   if (!button) return;
   const a = button.dataset;
-  if (a.comp) return choose(a.comp);
+  if (a.comp) return openResult(a.comp);
   if (a.pin) {
     pins.has(a.pin) ? pins.delete(a.pin) : pins.add(a.pin);
     save("pins", [...pins]);
@@ -572,13 +877,18 @@ document.querySelector("main").onclick = (e) => {
     if (a.loosen === "all") $("all").checked = true;
     renderRanking();
   }
-  if (button.id === "more") {
-    limit += 25;
-    renderRanking();
-  }
 };
 
 document.addEventListener("keydown", (e) => {
+  if (finderDialog.open && e.key !== "Escape") return;
+  if (finderDialog.open && e.key === "Escape") {
+    if (e.target.type === "search" && e.target.value) {
+      e.preventDefault();
+      e.target.value = "";
+      e.target.dispatchEvent(new Event("input"));
+    }
+    return;
+  }
   if (!comp || e.ctrlKey || e.metaKey || e.altKey || $("details").open) return;
   if (e.target === $("find") && !e.target.value && /^[1-4]$/.test(e.key)) {
     e.preventDefault();
@@ -591,6 +901,7 @@ document.addEventListener("keydown", (e) => {
       e.target.blur();
       renderList();
       renderTiers();
+      narrowArtifacts();
     }
     return;
   }
@@ -598,7 +909,9 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     $("find").focus();
   }
-  if (e.key === "Escape") $("clear").click();
+  if (e.key === "Escape" && finder.contains(e.target))
+    $("resetArtifacts").click();
+  else if (e.key === "Escape") $("clear").click();
   if (/^[1-4]$/.test(e.key)) $("ranking").children[+e.key - 1]?.click();
 });
 
@@ -609,7 +922,12 @@ function explain(e) {
     tip.hidden = true;
     return;
   }
-  if (el.closest("#comps")) return;
+  if (
+    e.pointerType === "touch" ||
+    finderDialog.open ||
+    document.body.classList.contains("resizing")
+  )
+    return;
   tip.innerHTML = `<b>${esc(el.dataset.tip)}</b>${el.dataset.note ? `<small>${esc(el.dataset.note)}</small>` : ""}`;
   tip.hidden = false;
   const r = el.getBoundingClientRect();
@@ -631,6 +949,7 @@ document.addEventListener("focusin", explain);
 for (const type of ["scroll", "pointerdown", "focusout", "pointerleave"])
   document.addEventListener(type, () => (tip.hidden = true), true);
 
+const queued = new Map();
 const pending = new Map(),
   times = {},
   issues = {},
@@ -640,7 +959,7 @@ let dirty = false,
 function status() {
   if (!comp) return;
   $("patch").textContent = "Patch " + catalog.patch;
-  const busy = pending.size > 0;
+  const busy = pending.size > 0 || queued.size > 0;
   const warning =
     Date.now() - catalog.checked > 86400000 ||
     issues.catalog ||
@@ -667,13 +986,14 @@ function sourceNotes() {
     `<h3>${link(acUrl + "comps/" + comp.slug, "TFT Academy")} · Patch ${esc(catalog.patch)}</h3>
     <p>Comp updated ${stamp(comp.updated)}. ${link(acUrl + "items", "Item tiers")} updated ${stamp(catalog.tierDates[kind])}. Catalog checked ${stamp(catalog.checked)}.</p>
     ${issues.catalog ? '<p class="thin">Academy refresh failed. Showing the last saved guides.</p>' : ""}
+    <p>Artifact filters match any selected item on the comp’s carry, a champion with three guide items, or an explicit board or alternative build. Tiers grade the artifact overall. Choose a result to compare the offer.</p>
     <p><b>Guide</b> means the item appears on the board or in that comp’s alternatives. <b>Academy</b> means the item and champion are paired on an Academy item or unit page. <b>Stats</b> means at least 100 games on the unit without an Academy recommendation.</p>
     <p>Order follows Guide, Academy key units, other Academy holders, then stats for key units. Each group uses item tier, then lower average placement with 100+ games. Key units include the listed carry, champions with two or more items, and those with alternatives. Dotted icons use stats when Academy has no pick.</p>
     <h3>${link("https://www.metatft.com/units", "MetaTFT")} · Ranked Platinum+</h3>
     <p>Last three days on the matching patch. Results cover the champion across all comps. The offer table uses games with one copy of the item. Trio rows use exact three-item builds. Placement reflects the whole game and can depend on when items were acquired.</p>
     <p>By default the other slots are craftable items. “All partners” includes special items. “Fewest swaps” keeps as many guide items as possible. Replacements compare with the final board. Small samples are marked in amber.</p>
     ${ids.map((id) => `<div class="dataRow"><b>${esc(name(id))}</b><span>${stats[id] ? stamp(stats[id].updated) : "—"}</span><span class="thin">${esc(issues[id] ? (stats[id] ? "Cached" : issues[id]) : "")}</span></div>`).join("")}
-    <p>Checks every five minutes while visible. Press / to search, Enter to select, 1–4 to inspect a row, or Esc to clear.</p>`;
+    <p>Checks every five minutes while visible. Press / to search, Enter to select, 1–4 to inspect a row, or Esc to clear. Drag a divider to resize. Double-click it or press Enter to restore its default height.</p>`;
 }
 $("status").onclick = () => {
   if (!comp) return;
@@ -713,13 +1033,28 @@ function acceptUnit(id, row) {
 function requestUnit(id, force = false) {
   if (!id || pending.has(id) || (!force && Date.now() - times[id] < expiry))
     return;
+  if (queued.has(id)) return;
+  if (!stats[id]) acceptUnit(id, recall(id));
+  // Avoid a burst of upstream calls for comps passed over during rapid browsing.
+  queued.set(
+    id,
+    setTimeout(
+      () => {
+        queued.delete(id);
+        if (boards().some((p) => p.id === id)) fetchUnit(id);
+        else status();
+      },
+      force ? 0 : 85,
+    ),
+  );
+}
+function fetchUnit(id) {
   times[id] = Date.now();
   const patch = catalog.patch;
-  const cached = recall(id);
-  if (!acceptUnit(id, cached) && !stats[id]) {
+  if (!stats[id]) {
     read("/guide-data/" + id + ".json")
       .then((r) => {
-        if (!stats[id] && acceptUnit(id, r)) save(id, r);
+        if (!stats[id]) acceptUnit(id, r);
       })
       .catch(() => {});
   }
@@ -738,7 +1073,8 @@ function requestUnit(id, force = false) {
       pending.delete(id);
       if (patch !== catalog.patch && boards().some((p) => p.id === id))
         requestUnit(id, true);
-      schedule();
+      if (boards().some((p) => p.id === id)) schedule();
+      else status();
     });
   pending.set(id, job);
   status();
@@ -763,18 +1099,35 @@ function acceptCatalog(data) {
     data.checked <= catalog?.checked
   )
     return;
+  // A new check timestamp alone should never disturb a search or open menu.
+  if (
+    catalog &&
+    data.patch === catalog.patch &&
+    ["items", "units", "comps"].every(
+      (k) => JSON.stringify(data[k]) === JSON.stringify(catalog[k]),
+    )
+  ) {
+    catalog.checked = data.checked;
+    catalog.tierDates = data.tierDates;
+    return;
+  }
   const prev = catalog;
   const changed = prev?.patch !== data.patch;
   catalog = data;
   $("initial").hidden = true;
   document.querySelector("main").hidden = false;
   if (changed) {
+    for (const timer of queued.values()) clearTimeout(timer);
+    queued.clear();
     stats = {};
     for (const key of Object.keys(times)) delete times[key];
     offers = [];
   }
+  if (changed) artifacts = [];
+  fromFinder = null;
+  indexCatalog();
   if (changed || !data.comps.some((c) => c.slug === wanted))
-    choose(wanted, true);
+    choose(wanted, Boolean(prev || recall("comp") || location.search));
   else {
     comp = catalog.comps.find((c) => c.slug === wanted);
     offers = offers.filter((k) => specials().includes(k));
@@ -818,6 +1171,7 @@ function checkVisible() {
 }
 document.addEventListener("visibilitychange", checkVisible);
 setInterval(checkVisible, 30000);
+setupLayout(recall, save);
 const cached = recall("catalog");
 if (cached?.comps) acceptCatalog(cached);
 else
