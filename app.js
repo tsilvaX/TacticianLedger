@@ -1,3 +1,4 @@
+import { formViews } from "./form.js";
 import { filters, bookmarks, historyControls, matchFilter } from "./history.js";
 import { items } from "./items.js";
 import {
@@ -30,7 +31,6 @@ import {
   stats,
   awards,
   squad,
-  versus,
   seedRoster,
   currentId,
   migratePins,
@@ -232,6 +232,13 @@ const options = (arr, current) =>
         "</option>",
     )
     .join("");
+const reports = formViews({
+  icon,
+  name,
+  avatar,
+  signed,
+  hue: (p) => resident(p.id).color,
+});
 const views = makeViews({ esc, avatar, icon, name, dateLabel, chip });
 const sessionUI = sessionViews({
   avatar,
@@ -413,6 +420,19 @@ function table() {
         ((sort === "avg" ? x.avg : x.values[sort]) -
           (sort === "avg" ? y.avg : y.values[sort])),
     );
+  const cell = (p, label, value, outcome) => {
+    const i = players.indexOf(p);
+    const action = outcome
+      ? `showPlacements(${i},'${outcome}')`
+      : `profile(${i},2)`;
+    const hint =
+      outcome === "wins"
+        ? "Show wins"
+        : outcome === "top"
+          ? "Show top fours"
+          : "View placement stats";
+    return `<button data-stat="${label}" title="${hint}" aria-label="${hint} for ${name(p)}, ${label} ${value}" onclick="event.stopPropagation();${action}">${value}</button>`;
+  };
   const head = (t, k) =>
     "<button onclick=\"order('" +
     k +
@@ -431,7 +451,7 @@ function table() {
   return `<div class="panel"><div class="row heading"><span>#</span><span>Tactician</span><span>Titles</span>${head("Avg.<span class=long> place</span>", "avg")}${head("Top 4", 9)}${head("Win %", 0)}<span>Last 5</span><span title="Visit room"></span></div>${rows
     .map(
       (p, i) =>
-        `<div class="row player" onclick="profile(${players.indexOf(p)})"><span class="rank">${i + 1}</span><button class="who" aria-label="Visit ${esc(p.id)} room">${avatar(p)}<span>${name(p)}<sub>#${esc(p.id.split("#")[1])} · ${p.n} games</sub></span></button><div class="stack">${titleStack(p)}</div><strong data-stat="Avg. place">${p.avg.toFixed(2)}</strong><span data-stat="Top 4">${fmt(p, 9)}</span><span data-stat="Win rate">${fmt(p, 0)}</span><div class="places">${p.games
+        `<div class="row player" onclick="profile(${players.indexOf(p)})"><span class="rank">${i + 1}</span><button class="who" aria-label="Visit ${esc(p.id)} room">${avatar(p)}<span>${name(p)}<sub>#${esc(p.id.split("#")[1])} · ${p.n} games</sub></span></button><div class="stack">${titleStack(p)}</div>${cell(p, "Avg. place", p.avg.toFixed(2))}${cell(p, "Top 4", fmt(p, 9), "top")}${cell(p, "Win rate", fmt(p, 0), "wins")}<div class="places">${p.games
           .slice(0, 5)
           .map((g, slot) => {
             const label = `${name(p)} · #${g.placement} · ${esc(compName(g))} · ${gameMeta(g)}`;
@@ -542,7 +562,7 @@ function compare() {
   }
   const x = players[a],
     y = players[b],
-    score = versus(x, y);
+    d = rivalry(x, y);
   const side = (k, other) =>
     avatar(players[k]) +
     '<select aria-label="Choose opponent ' +
@@ -555,7 +575,32 @@ function compare() {
       k,
     ) +
     "</select>";
-  return `<div class="panel duel"><article>${side(a, b)}<button class="switch" aria-label="Swap players" onclick="swap()">${icon("arrow-left-right")}</button>${side(b, a)}</article><h2>${score[0] + score[1] ? score.join(" — ") : "No shared games"}</h2><div class="caption">Times placed higher in shared games</div>${views.duel(rivalry(x, y), insight.profiles)}<hr><div class="caption">All selected games</div>${metrics(x, y)}</div>`;
+  const color = (p) => resident(p.id).color;
+  const pairs = reports.rivalList(players, insight.pairs, a, b);
+  return `<div class="duel-layout" style="--left:${color(x)};--right:${color(y)}">
+  <div class="panel duel"><article>${side(a, b)}<button class="switch" aria-label="Swap players" onclick="swap()">${icon("arrow-left-right")}</button>${side(b, a)}</article>
+    <h2>${d.n ? `<span>${d.wins}</span> – <span>${d.losses}</span>` : "No shared games"}</h2>
+    <div class="caption">${d.n ? `Higher finish · ${d.n} shared ${d.n === 1 ? "game" : "games"}` : "Try another matchup or increase the game count."}</div>
+    ${views.duel(d, insight.profiles, reports.duo(d))}
+  </div><div class="duel-side">${pairs}
+    <div class="panel all-stats">
+      <div class="form-header"><h3>${icon("chart-no-axes-column")}All selected games</h3><span>${x.n} / ${y.n} games</span></div>
+      <div class="rivals"><button onclick="profile(${a},2)">${name(x)}${icon("arrow-up-right")}</button><button onclick="profile(${b},2)">${name(y)}${icon("arrow-up-right")}</button></div>
+      <div class="stats-scroll" role="region" aria-label="All selected game stats" tabindex="0">${metrics(x, y)}</div>
+    </div>
+  </div></div>`;
+}
+function choosePair(left, right) {
+  if (left === right || !players[left] || !players[right]) return;
+  a = left;
+  b = right;
+  const scroll = $(".pair-scroll")?.scrollTop ?? 0;
+  receiptFilters[1].offset = 0;
+  $("#body").innerHTML = compare() + '<div id="receipts"></div>';
+  showReceipts();
+  lucide.createIcons({ root: $("#body") });
+  motion.mount();
+  if ($(".pair-scroll")) $(".pair-scroll").scrollTop = scroll;
 }
 function metrics(x, y) {
   return [
@@ -709,7 +754,7 @@ function profile(i, tab = 4, expand = false, historyState = filters()) {
   const content = [
     () => titleList(p, i, expand),
     () => boards(p),
-    () => metrics(p),
+    () => reports.form(p, crew[p.index].games, queue, count, i) + metrics(p),
     () =>
       `<div class="profile-history">${historyUI.toolbar(historyState)}<div class="history-rows"></div></div>`,
     () => roomView(p, i),
@@ -1456,11 +1501,16 @@ Object.assign(window, {
     sort = k;
     draw();
   },
-  pair: (k, v) => {
-    if (k === a) a = +v;
-    else b = +v;
-    draw();
+  pair: (k, v) => choosePair(k === a ? +v : a, k === b ? +v : b),
+  choosePair,
+  filterPair: (outcome) => {
+    receiptFilters[1] = { ...filters(), outcome };
+    showReceipts();
+    $("#receipts").scrollIntoView({ block: "start" });
+    $("#receipts .result-filter").focus({ preventScroll: true });
   },
+  showPlacements: (index, outcome) =>
+    profile(index, 3, false, { ...filters(), outcome }),
   profile,
   openRoom,
   equip,
@@ -1474,10 +1524,7 @@ Object.assign(window, {
   copyReceipt,
   recentMatch,
   viewBoardGames,
-  swap: () => {
-    [a, b] = [b, a];
-    draw();
-  },
+  swap: () => choosePair(b, a),
   manage,
   sync,
   syncAll,

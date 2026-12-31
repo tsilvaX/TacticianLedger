@@ -159,7 +159,7 @@ label {
   border-radius: 30px;
   width: fit-content;
 }
-b {
+label > b {
   width: 9px;
   height: 9px;
   border-radius: 50%;

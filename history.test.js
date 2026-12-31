@@ -80,3 +80,15 @@ test("saved matches are scoped to the real roster and tolerate unavailable stora
   remember("bad", "null");
   assert.deepEqual(readJSON("bad", [], Array.isArray), []);
 });
+test("joint outcome requires two finishes in the same lobby", () => {
+  assert.equal(find({ outcome: "split" }).length, 1);
+  assert.equal(find({ outcome: "split", query: "jinx" }).length, 1);
+  assert.equal(find({ outcome: "both" }).length, 0);
+  assert.equal(find({ outcome: "neither" }).length, 0);
+  const single = matchHistory([a]);
+  assert.equal(
+    single.filter(matchFilter({ ...filters(), outcome: "split" }, new Set()))
+      .length,
+    0,
+  );
+});

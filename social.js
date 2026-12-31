@@ -169,7 +169,7 @@ export function makeViews({ avatar, icon, esc, name, dateLabel, chip }) {
       : "";
   }
 
-  function duel(d, profiles) {
+  function duel(d, profiles, together) {
     const { x, y, matches, n } = d;
     const clashes = matches.filter((m) => m.contested.length);
     const units = [
@@ -185,20 +185,22 @@ export function makeViews({ avatar, icon, esc, name, dateLabel, chip }) {
           .slice(-30)
           .map((m) => {
             const leader = m.a.placement < m.b.placement ? x : y;
-            return `<button style="--side:${hue(leader)}" onclick="sharedBoard(${matches.indexOf(m)})" title="${name(leader)} ahead · ${m.wins}–${m.losses}" aria-label="${name(leader)} ahead · ${m.wins} to ${m.losses}">
-      <span style="height:${15 + 9 * Math.abs(m.a.placement - m.b.placement)}%"></span></button>`;
+            const label = `${name(x)} #${m.a.placement} · ${name(y)} #${m.b.placement} · ${m.wins}–${m.losses} overall`;
+            return `<button style="--side:${hue(leader)}" onclick="sharedBoard(${matches.indexOf(m)})" title="${label}" aria-label="Open match · ${label}">
+      ${n <= 12 ? `<b>${m.a.placement} · ${m.b.placement}</b>` : ""}<span style="height:${15 + 9 * Math.abs(m.a.placement - m.b.placement)}%"></span></button>`;
           })
           .join("")}</div>
-    <div class="caption">Oldest to newest · Placement gap in the last ${Math.min(30, n)} shared games</div>`
+    <div class="caption">Placement gap · Oldest to newest${n > 30 ? " · Last 30" : ""}</div>`
       : "";
     return `<div class="duel-breakdown">
     <div class="rivals">${sides.map(({ p }) => `<strong style="color:${hue(p)}">${name(p)}</strong>`).join("")}</div>
     ${chart}
-    <div class="metric"><strong>${avg(sides[0].group)}</strong>Avg. with squad<strong>${avg(sides[1].group)}</strong></div>
+    ${together}
+    <div class="metric"><strong>${avg(sides[0].group)}</strong>Avg. with any friend<strong>${avg(sides[1].group)}</strong></div>
     <div class="metric"><strong>${avg(sides[0].solo)}</strong>Avg. without squad<strong>${avg(sides[1].solo)}</strong></div>
     ${
       n
-        ? `<div class="metric"><strong>${clashes.filter((c) => c.a.placement < c.b.placement).length}</strong>Won on the same itemized unit<strong>${clashes.filter((c) => c.b.placement < c.a.placement).length}</strong></div>
+        ? `<div class="metric"><strong>${clashes.filter((c) => c.a.placement < c.b.placement).length}</strong>Ahead on a contested unit<strong>${clashes.filter((c) => c.b.placement < c.a.placement).length}</strong></div>
       ${units.length ? `<p>${clashes.length} contested · ${esc(units.slice(0, 9).join(", "))}</p>` : ""}`
         : ""
     }</div>`;

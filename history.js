@@ -28,6 +28,11 @@ function searchable(game) {
   return index.get(game);
 }
 
+const pairOutcomes = [
+  ["both", "Both top 4"],
+  ["split", "Split"],
+  ["neither", "Both bot 4"],
+];
 export const results = [
   ["", "All results"],
   ["wins", "Wins"],
@@ -71,7 +76,13 @@ export function filters() {
 // Retain every board in that lobby for the actual comparison.
 export function matchFilter(state, saved) {
   const words = state.query.trim().split(/\s+/).map(normalized).filter(Boolean);
+  const pair = pairOutcomes.some(([key]) => key === state.outcome);
   return ({ mid, entries }) => {
+    if (pair) {
+      if (entries.length !== 2) return false;
+      const top = entries.filter((e) => e.game.placement <= 4).length;
+      if (["neither", "split", "both"][top] !== state.outcome) return false;
+    }
     if (state.onlySaved && !saved.has(mid)) return false;
     if (state.player === "shared" && entries.length < 2) return false;
     return entries.some(({ player, game }) => {
@@ -81,7 +92,7 @@ export function matchFilter(state, saved) {
         state.player !== player.id
       )
         return false;
-      if (!qualifies(game, state.outcome)) return false;
+      if (!pair && !qualifies(game, state.outcome)) return false;
       if (
         state.focus &&
         !player[state.focus.group]
@@ -125,7 +136,7 @@ export function historyControls({ esc, icon, options }) {
     return `<div class="history-tools">
       ${roster ? `<select id="historyFilter" aria-label="Filter match history">${options([["", "All games"], ["shared", "Shared games"], ...roster.map((p) => [esc(p.id), esc(p.id)])], esc(state.player))}</select>` : ""}
       <div class="match-search">${icon("search")}<input type="search" aria-label="Search matches" placeholder="Unit, item, comp or player" maxlength="100" value="${esc(state.query)}"></div>
-      <select class="result-filter" aria-label="Match result">${options(results, state.outcome)}</select>
+      <select class="result-filter" aria-label="Match result">${options(roster === null ? [results[0], ...pairOutcomes, ...results.slice(1)] : results, state.outcome)}</select>
       <button class="saved-only" aria-pressed="${state.onlySaved}" title="Saved matches in the selected games">${icon("bookmark")}Saved</button>
       ${state.focus ? `<button class="history-focus" aria-label="Clear ${esc(state.focus.label)} filter">${esc(state.focus.label)} ${icon("x")}</button>` : ""}
     </div>`;

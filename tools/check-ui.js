@@ -211,6 +211,47 @@ try {
   console.log(
     "Saved match persistence, recent results, search, paging and profile board links passed",
   );
+  await q.locator(".player [data-stat]").first().click();
+  const bar = q.locator(".place-chart button:enabled").first();
+  const place = (await bar.locator("b").innerText()).slice(1);
+  const times = Number(await bar.locator("span").innerText());
+  await bar.click();
+  assert.equal(await q.locator("dialog .game").count(), Math.min(times, 12));
+  assert(
+    (await q.locator("dialog .game summary .place").allInnerTexts()).every(
+      (p) => p === place,
+    ),
+  );
+  await q.keyboard.press("Escape");
+  await q.locator("nav button").nth(1).click();
+  await q.locator(".pair-list button[aria-pressed=false]").first().click();
+  const duel = q.locator(".duel h2 span");
+  const lead = await duel.allInnerTexts();
+  assert.equal(lead.length, 2);
+  await q.locator(".switch").click();
+  assert.deepEqual(await duel.allInnerTexts(), lead.reverse());
+  for (const [index, key] of ["both", "split", "neither"].entries()) {
+    const button = q.locator(".together-meter button").nth(index);
+    const count = Number(await button.locator("strong").innerText());
+    if (!count) continue;
+    await button.click();
+    assert.equal(await q.locator("#receipts .result-filter").inputValue(), key);
+    assert(
+      (await q.locator("#receipts .pager").innerText()).endsWith("of " + count),
+    );
+    const places = (
+      await q.locator(".slip").first().locator(".place").allInnerTexts()
+    ).map(Number);
+    assert.equal(places.filter((n) => n <= 4).length, 2 - index);
+  }
+  assert.equal(
+    await q.evaluate(() => document.documentElement.scrollWidth),
+    390,
+  );
+  await q.locator("nav button").first().click();
+  console.log(
+    "Placement distribution, pair selection, swapping and shared outcomes passed",
+  );
   await q.locator(".last-session").click();
   await q.waitForSelector(".session-cast canvas");
   assert.equal(

@@ -17,6 +17,8 @@ export const files = {
   "/items.js": "items.js",
   "/social.css": "social.css",
   "/app.js": "app.js",
+  "/form.js": "form.js",
+  "/form.css": "form.css",
   "/history.js": "history.js",
   "/history.css": "history.css",
   "/storage.js": "storage.js",
