@@ -1537,6 +1537,58 @@ async function copyUrl(url, button) {
     prompt("Copy link", url.href);
   }
 }
+let archiveView = { ids: new Set(), mode: "all", limit: 12 };
+function browseSessions(action, value) {
+  const scroll = action === "more" ? dialog.scrollTop : 0;
+  const state = archiveView;
+  const available = new Set(
+    groupList.flatMap((group) => group.scores.map((row) => row.player.id)),
+  );
+  state.ids = new Set([...state.ids].filter((id) => available.has(id)));
+  state.limit = action === "more" ? state.limit + 12 : 12;
+  if (action === "person") {
+    const id = crew[value].id;
+    if (!state.ids.delete(id)) state.ids.add(id);
+  }
+  if (action === "mode") state.mode = value;
+  if (action === "reset") {
+    state.ids.clear();
+    state.mode = "all";
+  }
+  modal(
+    icon("calendar-search") + "Session archive",
+    sessionUI.archive(crew, groupList, state, currentSession?.id),
+  );
+  const focus =
+    action === "person"
+      ? dialog.querySelector('[data-person="' + value + '"]')
+      : dialog.querySelector(".archive-tools select");
+  if (action !== "more") focus?.focus({ preventScroll: true });
+  dialog.scrollTop = scroll;
+}
+function openSessionFromList(button) {
+  const index = groupList.findIndex(
+    (group) => group.id === button.dataset.session,
+  );
+  if (index < 0) return browseSessions();
+  dialog.close();
+  pickSession(index);
+  window.scrollTo(0, 0);
+}
+dialog.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return;
+  const target =
+    e.key === "ArrowLeft"
+      ? ".round-nav button:first-child"
+      : e.key === "ArrowRight"
+        ? ".round-nav button:last-child"
+        : null;
+  const button = target && dialog.querySelector(target);
+  if (!button || button.disabled) return;
+  e.preventDefault();
+  button.click();
+  dialog.querySelector(target)?.focus({ preventScroll: true });
+});
 function openRound(i) {
   if (currentSession?.rounds[i]) showMatch(currentSession.rounds[i], i);
 }
@@ -1574,6 +1626,8 @@ Object.assign(window, {
   },
   openRound,
   pickSession,
+  browseSessions,
+  openSessionFromList,
   saveSession: () => downloadSession(currentSession, sample),
   openStory: (i) => showMatch(chron.events[i].match),
   sharedBoard: (i) => {
@@ -1651,6 +1705,7 @@ Object.assign(window, {
   },
   toggleDemo: () => {
     sample = !sample;
+    archiveView = { ids: new Set(), mode: "all", limit: 12 };
     receiptFilters[0] = filters();
     receiptFilters[1] = filters();
     dialog.close();

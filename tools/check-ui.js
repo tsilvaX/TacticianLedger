@@ -278,6 +278,31 @@ try {
     await q.evaluate(() => document.documentElement.scrollWidth),
     390,
   );
+  await q.locator(".archive-launch").click();
+  const librarySize = await q.locator(".past-games button").count();
+  assert(librarySize > 1);
+  await q.selectOption(".archive-tools select", "long");
+  assert((await q.locator(".past-games button").count()) < librarySize);
+  await q.locator(".choose-crew button").first().click();
+  assert.equal(
+    await q.locator(".choose-crew button[aria-pressed=true]").count(),
+    1,
+  );
+  assert(
+    await q
+      .locator("dialog")
+      .evaluate((el) => el.scrollWidth === el.clientWidth),
+  );
+  await q.locator(".past-games button").last().click();
+  await q.locator(".session-game").first().click();
+  await q.keyboard.press("ArrowRight");
+  assert((await q.locator(".round-nav").innerText()).includes("Game 2 /"));
+  await q.keyboard.press("ArrowLeft");
+  assert((await q.locator(".round-nav").innerText()).includes("Game 1 /"));
+  await q.keyboard.press("Escape");
+  console.log(
+    "Session archive filters, opening a past session and keyboard round replay passed",
+  );
   const number = await q.locator(".session-game").count();
   assert(number > 0);
   await q.locator(".session-share .session-nav").click();

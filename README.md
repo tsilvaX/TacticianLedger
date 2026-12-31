@@ -42,6 +42,8 @@ Regenerate the bundled public data with `npm run data:matches`. Review the diff 
 
 Sessions uses the full archive of shared lobbies. A game joins the most recent group where someone in that lobby played within the past 90 minutes. This works across midnight and player swaps. Unrelated pairs stay separate. Solo games are excluded. The session standings sort by average placement, then games played and wins. Each column of placements is one game. Dashes mark absences. A player's LP total requires readings for every ranked game they played in the session.
 
+Browse in Sessions lists previous queue nights, with filters for longer sessions, wins, or at least three friends together. Selecting multiple players requires them to share a lobby in that session. The totals include every game in the matching sessions and weight placements by game count. Use the left and right arrow keys in a session recap to replay adjacent rounds.
+
 The home page links to the latest session. Click a placement or highlight to open its final boards. `/?session=latest` follows the latest session, `/?session=NA1_…` opens the session that includes that match, and `/?match=NA1_…` opens the match. Links only contain the match ID and work from the recipient's available squad data. Link buttons are reserved for the public NA roster. PNG exports render on the device. Demo and imported games stay local.
 
 ## Activity and rivalries

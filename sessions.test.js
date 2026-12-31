@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessions, findSession, linkable, recap } from "./sessions.js";
+import {
+  sessionArchive,
+  sessions,
+  findSession,
+  linkable,
+  recap,
+} from "./sessions.js";
 import { squad } from "./stats.js";
 import { chronicle } from "./league.js";
 
@@ -98,4 +104,24 @@ test("results include the latest ordinary game even when it triggers no title", 
   const history = chronicle([p(0, [game(1, 0, 2), game(2, 30, 6)])]);
   assert.equal(history.events[0].text, "finished #6");
   assert.equal(history.events[0].match.mid, "NA1_2");
+});
+
+test("session archive is game weighted and filters players by actual shared lobbies", () => {
+  const groups = sessions([
+    p(0, [game(1, 0, 1), game(4, 300, 5), game(5, 342, 6)]),
+    p(1, [game(1, 0, 4), game(2, 42, 3), game(4, 300, 4), game(5, 342, 7)]),
+    p(2, [game(2, 42, 2)]),
+  ]);
+  const all = sessionArchive(groups);
+  assert.equal(all.games, 4);
+  assert.equal(all.wins, 1);
+  const first = all.standings.find((s) => s.player.id === squad[0]);
+  assert.equal(first.sessions, 2);
+  assert.equal(first.avg, 4);
+  assert.equal(first.lp, null);
+  assert.equal(sessionArchive(groups, [squad[0], squad[2]]).games, 0);
+  assert.equal(sessionArchive(groups, [squad[1], squad[2]]).games, 2);
+  assert.equal(sessionArchive(groups, [], "wins").sessions[0].index, 1);
+  assert.equal(sessionArchive(groups, [], "long").games, 0);
+  assert.equal(sessionArchive(groups, [], "full").games, 0);
 });

@@ -197,3 +197,63 @@ export function sessionTime(s) {
     new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   return s.start ? time(s.start) + " – " + time(s.end) : "";
 }
+
+// Player filters describe co-presence in at least one lobby. A session can
+// change its lineup between games, so checking only the session roster can
+// incorrectly pair players who never queued together.
+export function sessionArchive(groups, ids = [], mode = "all") {
+  const sessions = [],
+    scores = new Map();
+  let games = 0,
+    wins = 0;
+  for (const [index, group] of groups.entries()) {
+    if (mode === "long" && group.rounds.length < 3) continue;
+    if (mode === "wins" && !group.wins) continue;
+    if (
+      !group.rounds.some(
+        (m) =>
+          (mode !== "full" || m.entries.length >= 3) &&
+          ids.every((id) => m.entries.some((e) => e.player.id === id)),
+      )
+    )
+      continue;
+    sessions.push({ index, group });
+    games += group.rounds.length;
+    wins += group.wins;
+    for (const row of group.scores) {
+      const { player } = row;
+      let entry = scores.get(player.id);
+      if (!entry) {
+        entry = {
+          player,
+          sessions: 0,
+          games: 0,
+          sum: 0,
+          wins: 0,
+          top: 0,
+          lp: 0,
+          ranked: 0,
+        };
+        scores.set(player.id, entry);
+      }
+      entry.sessions++;
+      for (const field of ["games", "sum", "wins", "top", "ranked"])
+        entry[field] += row[field];
+      if (row.ranked)
+        entry.lp =
+          Number.isFinite(row.lp) && entry.lp !== null
+            ? entry.lp + row.lp
+            : null;
+    }
+  }
+  const standings = [...scores.values()]
+    .map((p) => ({ ...p, avg: p.sum / p.games, lp: p.ranked ? p.lp : null }))
+    .sort(
+      (a, b) =>
+        a.avg - b.avg ||
+        b.games - a.games ||
+        b.wins - a.wins ||
+        a.player.id.localeCompare(b.player.id),
+    );
+  return { games, wins, sessions, standings };
+}

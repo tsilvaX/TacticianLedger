@@ -401,8 +401,12 @@ dialog .recap-actions button:not(.dark) {
   }
 }
 @media (min-width: 821px) and (max-width: 1150px) {
-  header nav svg { display:none }
-  nav button { padding: 6px }
+  header nav svg {
+    display: none;
+  }
+  nav button {
+    padding: 6px;
+  }
 }
 @media (max-width: 1100px) {
   .session-layout {
@@ -670,5 +674,186 @@ dialog .recap-actions button:not(.dark) {
 @media (prefers-reduced-motion: reduce) {
   .session-cast button {
     transition: none;
+  }
+}
+.archive-launch {
+  border: var(--line);
+  border-radius: 11px;
+  padding: 11px;
+  background: var(--surface);
+  color: #dfcfff;
+}
+dialog:has(.session-archive) {
+  width: min(710px, 94vw);
+  min-height: min(600px, 90dvh);
+}
+.archive-tools,
+.choose-crew,
+.past-games > button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.archive-tools {
+  justify-content: space-between;
+}
+.archive-tools select {
+  background: #15141e;
+  border: var(--divider);
+  padding: 9px 12px;
+  margin: 0;
+}
+.archive-tools .reset-archive {
+  color: var(--lavender);
+  font-size: 13px;
+}
+.archive-tools svg {
+  width: 16px;
+}
+.choose-crew {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 15px 0 20px;
+}
+.choose-crew button {
+  font-size: 13px;
+  gap: 6px;
+  border: 1px solid #49455d;
+  border-radius: 15px;
+  overflow-wrap: anywhere;
+}
+.choose-crew .face {
+  width: 28px;
+  flex: none;
+}
+.choose-crew button[aria-pressed="true"] {
+  border-color: var(--lavender);
+  color: #f3e6ff;
+  background: #3b3058;
+}
+.archive-totals {
+  margin: 14px 0;
+  color: #e0d3fb;
+  font-weight: 750;
+}
+.archive-table {
+  border: var(--divider);
+  border-radius: 14px;
+  overflow: hidden;
+  background: #171621;
+}
+.archive-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14% 15% 12% 15%;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  font-size: 14px;
+  gap: 3px;
+  padding: 9px 14px;
+}
+.archive-grid:first-child {
+  background: #302944;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.archive-grid:not(:first-child) {
+  border-top: var(--divider);
+}
+.archive-grid > span:first-child {
+  text-align: left;
+  font-weight: 750;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.archive-grid sub,
+.session-archive > sub,
+.past-games sub {
+  font-size: 12px;
+}
+.session-archive > sub {
+  margin: 10px 0 18px;
+}
+.past-games > button:not(.dark) {
+  width: 100%;
+  gap: 12px;
+  text-align: left;
+  padding: 12px 8px;
+  border-bottom: var(--divider);
+}
+.past-games > button[aria-current] {
+  border-radius: 10px;
+  background: #362e4d;
+}
+.past-games .face {
+  width: 37px;
+  height: auto;
+  flex: none;
+}
+.past-games > button > span:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+.past-games > button > span:nth-child(3) {
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+}
+.past-games svg {
+  color: var(--lavender);
+}
+@media (max-width: 900px) {
+  .archive-launch {
+    padding: 9px;
+  }
+  .session-share button {
+    padding: 9px;
+    gap: 6px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 540px) {
+  .archive-grid {
+    font-size: 13px;
+    padding: 8px;
+    grid-template-columns: minmax(0, 1fr) 14% 15% 11% 16%;
+  }
+  .archive-grid:first-child {
+    font-size: 11px;
+  }
+  .choose-crew button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .choose-crew .face {
+    width: 22px;
+  }
+  .past-games .face {
+    width: 26px;
+  }
+  .past-games > button:not(.dark) {
+    font-size: 13px;
+    gap: 6px;
+    padding: 12px 5px;
+  }
+  .past-games svg {
+    display: none;
+  }
+  .session-share button {
+    font-size: 12px;
+    gap: 5px;
+    padding: 9px 4px;
+  }
+  .session-share svg {
+    width: 16px;
+  }
+}
+@media (max-width: 380px) {
+  .past-games .stacked-faces {
+    display: none;
+  }
+  .session-share button svg {
+    display: none;
   }
 }

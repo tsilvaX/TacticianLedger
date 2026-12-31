@@ -1,4 +1,10 @@
-import { sessionDate, sessionTime, gameCount, linkable } from "./sessions.js";
+import {
+  sessionArchive,
+  sessionDate,
+  sessionTime,
+  gameCount,
+  linkable,
+} from "./sessions.js";
 import { signed } from "./league.js";
 import { mascot, resident } from "./residents.js";
 
@@ -110,7 +116,7 @@ export function sessionViews({
       <button class="session-nav" aria-label="Older session" onclick="pickSession(${index + 1})" ${index === groups.length - 1 ? "disabled" : ""}>${icon("chevron-left")}</button>
       <select aria-label="Choose session" onchange="pickSession(+this.value)">${groups.map((g, j) => `<option value="${j}" ${j === index ? "selected" : ""}>${j === 0 ? "Latest · " : ""}${date(g)} · ${gameCount(g.rounds.length)}</option>`).join("")}</select>
       <button class="session-nav" aria-label="Newer session" onclick="pickSession(${index - 1})" ${index === 0 ? "disabled" : ""}>${icon("chevron-right")}</button>
-      <div class="session-share">
+      <div class="session-share"><button class="archive-launch" onclick="browseSessions()">${icon("calendar-search")}Browse</button>
         ${!sample && s.rounds.every(linkable) ? `<button class="session-nav" onclick="copyGameLink('session',this)">${icon("link")}Copy link</button>` : ""}
         <button class="dark" onclick="saveSession()">${icon("image-down")}Save PNG</button>
       </div>
@@ -128,5 +134,60 @@ export function sessionViews({
     ${gameLog(s)}
     <div class="session-explain">Shared lobbies within 90 minutes of the previous game with a returning player. Only ranked games count toward LP.</div>`;
   }
-  return { peek, page };
+
+  function archive(players, groups, state, currentId) {
+    const modes = [
+      ["all", "All sessions"],
+      ["long", "3+ games"],
+      ["wins", "Squad wins"],
+      ["full", "3+ together"],
+    ];
+    const ids = [...state.ids];
+    const report = sessionArchive(groups, ids, state.mode);
+    const people = players.filter((p) =>
+      groups.some((g) => g.scores.some((r) => r.player.id === p.id)),
+    );
+    const rows = report.sessions.slice(0, state.limit);
+    const label = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+    return `<div class="session-archive">
+      <div class="archive-tools">
+        <select aria-label="Session type" onchange="browseSessions('mode',this.value)">${modes.map(([value, text]) => `<option value="${value}" ${state.mode === value ? "selected" : ""}>${text}</option>`).join("")}</select>
+        <button class="reset-archive" onclick="browseSessions('reset')" ${state.mode === "all" && !ids.length ? "disabled" : ""}>${icon("rotate-ccw")} Reset</button>
+      </div>
+      <div class="choose-crew" role="group" aria-label="Played in the same lobby">${people.map((p) => `<button aria-pressed="${state.ids.has(p.id)}" title="${esc(p.id)}" data-person="${players.indexOf(p)}" onclick="browseSessions('person',${players.indexOf(p)})">${avatar(p)}${name(p)}</button>`).join("")}</div>
+      <div class="archive-totals" role="status">${label(report.sessions.length, "session")} · ${gameCount(report.games)} · ${label(report.wins, "win")}</div>
+      ${
+        !rows.length
+          ? `<div class="history-empty">No sessions match these filters.<button onclick="browseSessions('reset')">Clear filters</button></div>`
+          : `<div class="archive-table">
+        <div class="archive-grid"><span>Player</span><span>Avg.</span><span>Top 4</span><span>Wins</span><span title="Complete ranked LP change">LP</span></div>
+        ${report.standings
+          .map(
+            (r) => `<div class="archive-grid">
+          <span title="${esc(r.player.id)}">${name(r.player)}<sub>${gameCount(r.games)}</sub></span><strong>${r.avg.toFixed(2)}</strong>
+          <span>${Math.round((r.top * 100) / r.games)}%</span><span>${r.wins}</span>
+          <span class="${r.lp < 0 ? "down" : r.lp > 0 ? "up" : ""}">${r.lp === null ? "—" : signed(r.lp)}</span>
+        </div>`,
+          )
+          .join("")}
+      </div>
+      <sub>All games in matching sessions. LP requires a result for every ranked game.</sub>
+      <div class="past-games">
+        ${rows
+          .map(
+            ({
+              group: g,
+            }) => `<button data-session="${esc(g.id)}" onclick="openSessionFromList(this)" ${currentId === g.id ? 'aria-current="true"' : ""}>
+          ${faces(g)}
+          <span><strong>${date(g)}</strong><sub>${g.scores.map((r) => name(r.player)).join(" · ")}</sub></span>
+          <span>${gameCount(g.rounds.length)}<sub>${label(g.wins, "win")}</sub></span>${icon("chevron-right")}
+        </button>`,
+          )
+          .join("")}
+      </div>
+      ${rows.length < report.sessions.length ? `<button class="more" onclick="browseSessions('more')">More sessions ${icon("chevron-down")}</button>` : ""}`
+      }
+    </div>`;
+  }
+  return { peek, page, archive };
 }
