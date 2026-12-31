@@ -1,0 +1,271 @@
+import { catalog } from "./catalog.js";
+import { placementShape } from "./form.js";
+
+const normalize = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const names = new Map(
+  catalog.comps.map((comp) => [
+    comp,
+    normalize(
+      [
+        comp.name,
+        comp.style,
+        ...comp.units.map((id) => catalog.champions[id].name),
+      ].join(" "),
+    ),
+  ]),
+);
+const rate = (row) => (row.n ? row.top / row.n : 0);
+const pct = (row) => (row.n ? Math.round(100 * rate(row)) + "%" : "—");
+const order = {
+  games: (a, b) => b.n - a.n,
+  avg: (a, b) => (a.avg ?? 9) - (b.avg ?? 9),
+  top: (a, b) => rate(b) - rate(a),
+  wins: (a, b) => b.wins - a.wins,
+  tier: (a, b) => a.index - b.index,
+};
+
+// Each recognized final board contributes once, including two members of
+// the squad in one match. Never average player percentages together.
+export function compRows(
+  players,
+  { scope = "squad", min = 1, sort = "games", query = "" } = {},
+) {
+  const selected = players.filter(
+    (p) => !scope.includes("#") || p.id === scope,
+  );
+  const terms = query.trim().split(/\s+/).map(normalize);
+  const rows = [];
+  for (const [index, comp] of catalog.comps.entries()) {
+    if (scope === "guides" && !comp.listed) continue;
+    if (!terms.every((t) => names.get(comp).includes(t))) continue;
+    const people = [];
+    for (const p of selected) {
+      const slot = p.builds.findIndex((b) => b.key === comp);
+      if (slot < 0) continue;
+      const hits = p.builds[slot].hits;
+      people.push({ player: p, slot, hits, ...placementShape(hits) });
+    }
+    if (scope === "shared" && people.length < 2) continue;
+    const summary = placementShape(people.flatMap((r) => r.hits));
+    if (scope !== "guides" && summary.n < min) continue;
+    people.sort(
+      (a, b) =>
+        a.avg - b.avg ||
+        b.n - a.n ||
+        b.wins - a.wins ||
+        a.player.id.localeCompare(b.player.id),
+    );
+    rows.push({ comp, index, people, ...summary });
+  }
+  return rows.sort(
+    (a, b) =>
+      order[sort](a, b) ||
+      order.games(a, b) ||
+      order.avg(a, b) ||
+      a.index - b.index,
+  );
+}
+
+export function compLibrary({
+  esc,
+  icon,
+  portrait,
+  avatar,
+  name,
+  chip,
+  dateLabel,
+  options,
+  download,
+}) {
+  const defaults = {
+    scope: "squad",
+    sort: "games",
+    query: "",
+    min: 1,
+    expanded: null,
+  };
+  let state = { ...defaults };
+  function teaser(players) {
+    const [best] = compRows(players);
+    if (!best) return "";
+    return `<button class="comp-teaser" onclick="openComps()">
+      ${portrait(best.comp.carry)}
+      <span><sub>Most played comp</sub><b>${esc(best.comp.name)}</b></span>
+      <span class="comp-rate">${best.n} ${best.n === 1 ? "game" : "games"} · ${pct(best)} top 4</span>
+      <span>Compare comps ${icon("chevron-right")}</span>
+    </button>`;
+  }
+  function controls(players) {
+    const scopes = [
+      ["squad", "Squad comps"],
+      ["shared", "2+ players"],
+      ["guides", "All active guides"],
+      ...players.map((p) => [p.id, p.id]),
+    ];
+    if (!scopes.some(([key]) => key === state.scope)) state.scope = "squad";
+    return `<div class="comp-tools">
+      <div class="match-search">${icon("search")}<input id="find" type="search" aria-label="Search builds" maxlength="80" placeholder="Champion or comp" value="${esc(state.query)}"></div>
+      <select id="compScope" aria-label="Comp pool">${options(
+        scopes.map(([v, t]) => [esc(v), esc(t)]),
+        esc(state.scope),
+      )}</select>
+      <select id="compMin" aria-label="Minimum comp games">${options(
+        [1, 3, 5, 10].map((n) => [n, n === 1 ? "Any sample" : n + "+ games"]),
+        state.min,
+      )}</select>
+      <select id="compSort" aria-label="Sort comps">${options(
+        [
+          ["games", "Most played"],
+          ["avg", "Best average"],
+          ["top", "Top 4 rate"],
+          ["wins", "Most wins"],
+          ["tier", "Guide order"],
+        ],
+        state.sort,
+      )}</select>
+    </div>
+    <div class="comp-meta"><span role="status" id="compTotal"></span>
+    <a target="_blank" rel="noopener" href="https://tftacademy.com/tierlist/comps">TFT Academy · ${esc(catalog.version)} ${icon("external-link")}</a></div>
+    <div id="library"></div>`;
+  }
+  const metrics = (r) =>
+    `<strong>${r.n || "—"}</strong><strong>${r.n ? r.avg.toFixed(2) : "—"}</strong><strong title="${r.top} of ${r.n}">${pct(r)}</strong><strong>${r.n ? r.wins : "—"}</strong>`;
+  function detail(row, players) {
+    const { comp, people } = row;
+    const link = comp.listed
+      ? `<a target="_blank" rel="noopener" href="/anvil?comp=${encodeURIComponent(comp.slug)}">${icon("anvil")}Open in Anvil</a>`
+      : "<span>Archived guide</span>";
+    return `<div class="comp-guide"><div class="board">${comp.units.map((id) => portrait(id)).join("")}</div>${people.length ? `<button class="comp-export" type="button" aria-label="Save ${esc(comp.name)} comp stats as PNG">${icon("image-down")}Save PNG</button>` : ""}${link}</div>
+    ${
+      people
+        .map(({ player, slot, hits, ...result }) => {
+          const index = players.indexOf(player);
+          const title = `${name(player)} · ${result.n} ${result.n === 1 ? "game" : "games"} on ${esc(comp.name)}`;
+          return `<div class="comp-line comp-person">
+        <button class="comp-player" title="${title}" aria-label="View history for ${title}" onclick="viewBoardGames(${index},'builds',${slot})">${avatar(player)}<b>${name(player)}</b>${icon("chevron-right")}</button>
+        <div class="comp-places" role="group" aria-label="Last five placements, newest first">${hits
+          .slice(0, 5)
+          .map((game) => {
+            const desc = `${name(player)} · #${game.placement} · ${dateLabel(game.endedAt ?? game.time)}`;
+            return `<button title="${desc}" aria-label="Open match for ${desc}" onclick="recentMatch(${index},${player.games.indexOf(game)})">${chip(game.placement)}</button>`;
+          })
+          .join("")}</div>
+        ${metrics(result)}
+      </div>`;
+        })
+        .join("") || "<p>No matching squad boards in this selection.</p>"
+    }`;
+  }
+  function mount(root, players) {
+    if (!root) return;
+    const list = root.querySelector("#library"),
+      find = root.querySelector("#find");
+    const scope = root.querySelector("#compScope"),
+      sort = root.querySelector("#compSort"),
+      min = root.querySelector("#compMin");
+    const total = root.querySelector("#compTotal");
+    function paint() {
+      const guides = state.scope === "guides";
+      min.disabled = guides;
+      min.value = String(guides ? 1 : state.min);
+      const rows = compRows(players, state);
+      const n = rows.reduce((total, r) => total + r.n, 0);
+      total.textContent = `${rows.length} ${rows.length === 1 ? "comp" : "comps"} · ${n} estimated ${n === 1 ? "board" : "boards"}`;
+      const expanded =
+        state.expanded === null ? rows[0]?.comp.slug : state.expanded;
+      list.innerHTML = rows.length
+        ? `<div class="panel comp-table"><div class="comp-line comp-head"><span>Comp</span><span>Players</span><span>Games</span><span>Avg.</span><span>Top 4</span><span>Wins</span></div>
+        ${rows
+          .map(({ comp, people, ...r }, i) => {
+            const shown = expanded === comp.slug;
+            return `<div class="comp-entry" data-slug="${esc(comp.slug)}">
+            <button class="comp-line comp-summary" aria-expanded="${shown}" data-index="${i}" aria-controls="build-${r.index}">
+              <span>${icon("chevron-right")}${portrait(comp.carry)}<span><b>${esc(comp.name)}</b>
+              <sub>${comp.listed ? esc(comp.tier) + " tier" : "Archived"} · ${esc(comp.style)}</sub></span></span>
+              <span class="comp-squad">${people.length ? people.length + (people.length === 1 ? " player" : " players") : "—"}</span>
+              ${metrics(r)}
+            </button>
+            <div class="comp-detail" id="build-${r.index}" ${shown ? "" : "hidden"}>${shown ? detail(rows[i], players) : ""}</div></div>`;
+          })
+          .join("")}</div>`
+        : '<div class="history-empty">No comps match these filters.<button class="comp-clear">Reset</button></div>';
+      lucide.createIcons({ root: list });
+      list.onclick = (e) => {
+        if (e.target.closest(".comp-clear")) {
+          state = { ...defaults };
+          scope.value = state.scope;
+          sort.value = state.sort;
+          find.value = "";
+          paint();
+          find.focus();
+          return;
+        }
+        const save = e.target.closest(".comp-export");
+        if (save) {
+          const i = save.closest(".comp-entry").querySelector(".comp-summary")
+            .dataset.index;
+          download(rows[i]);
+          return;
+        }
+        const button = e.target.closest(".comp-summary");
+        if (!button) return;
+        const priorY = button.getBoundingClientRect().top;
+        const target = button.nextElementSibling;
+        const reveal = target.hidden;
+        const current = list.querySelector(".comp-summary[aria-expanded=true]");
+        if (current) {
+          current.setAttribute("aria-expanded", "false");
+          current.nextElementSibling.hidden = true;
+        }
+        const row = rows[button.dataset.index];
+        state.expanded = reveal ? row.comp.slug : "";
+        if (reveal) {
+          button.setAttribute("aria-expanded", "true");
+          if (!target.childElementCount) {
+            target.innerHTML = detail(row, players);
+            lucide.createIcons({ root: target });
+          }
+          target.hidden = false;
+          const newY = button.getBoundingClientRect().top;
+          const y = Math.max(
+            12,
+            Math.min(
+              priorY,
+              window.innerHeight -
+                target.offsetHeight -
+                button.offsetHeight -
+                16,
+            ),
+          );
+          if (newY !== y) window.scrollBy(0, newY - y);
+        }
+      };
+    }
+    function update() {
+      state.query = find.value;
+      state.scope = scope.value;
+      state.sort = sort.value;
+      state.expanded = null;
+      paint();
+    }
+    scope.onchange = () => {
+      sort.value = scope.value === "guides" ? "tier" : "games";
+      update();
+    };
+    min.onchange = () => {
+      state.min = +min.value;
+      update();
+    };
+    sort.onchange = update;
+    find.oninput = update;
+    paint();
+  }
+  return {
+    teaser,
+    controls,
+    mount,
+    reset: () => {
+      state = { ...defaults };
+    },
+  };
+}

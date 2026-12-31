@@ -4,6 +4,7 @@ import {
   decodeRoute,
   dashboardPath,
 } from "./routes.js";
+import { compLibrary } from "./builds.js";
 import { formViews } from "./form.js";
 import { filters, bookmarks, historyControls, matchFilter } from "./history.js";
 import { items } from "./items.js";
@@ -19,7 +20,7 @@ import {
 import { makeViews, crest } from "./social.js";
 import { sessions, recap, findSession, linkable } from "./sessions.js";
 import { sessionViews } from "./session-view.js";
-import { downloadRecap, downloadSession } from "./recap.js";
+import { downloadComp, downloadRecap, downloadSession } from "./recap.js";
 import {
   readRoster,
   storeRoster,
@@ -283,6 +284,26 @@ const reports = formViews({
   signed,
   hue: (p) => resident(p.id).color,
 });
+const builds = compLibrary({
+  download: (row) =>
+    downloadComp(
+      row,
+      [
+        $("#queue").selectedOptions[0].text,
+        $("#count").selectedOptions[0].text,
+        new Date().toLocaleDateString(),
+      ].join("   ·   "),
+      sample,
+    ),
+  esc,
+  icon,
+  portrait,
+  avatar,
+  name,
+  chip,
+  dateLabel,
+  options,
+});
 const views = makeViews({ esc, avatar, icon, name, dateLabel, chip, compName });
 const sessionUI = sessionViews({
   avatar,
@@ -451,10 +472,13 @@ ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
   $("#body").innerHTML =
     page === 3
       ? '<div id="activity">' + showActivity() + "</div>"
-      : !players.length && page !== 0
+      : !players.length &&
+          page !== 0 &&
+          !(page === 2 && titleView === "Set 19 builds")
         ? "No matches in this selection."
         : page === 0
           ? table() +
+            builds.teaser(players) +
             sessionUI.peek(groupList[0]) +
             '<div id="activity">' +
             showActivity() +
@@ -467,6 +491,7 @@ ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
     showReceipts();
   }
   icons();
+  builds.mount($("#buildLibrary"), players);
   mountChart();
   motion.mount();
 }
@@ -652,12 +677,12 @@ function titleGames(index, i) {
 function awardsView() {
   const exclusive = titleView === "Exclusive";
   const list = exclusive ? winners.exclusive : winners.shared;
-  return `<div class="segmented">${["Exclusive", "Shared", "Records", "Set 19 builds"].map((t) => `<button class="${t === titleView ? "active" : ""}" onclick="viewAwards('${t}')">${t}</button>`).join("")}</div>
+  return `<div class="segmented">${["Exclusive", "Shared", "Records", "Set 19 builds"].map((t) => `<button class="${t === titleView ? "active" : ""}" onclick="viewAwards('${t}')">${t === "Set 19 builds" ? "Comp stats" : t}</button>`).join("")}</div>
  ${
    titleView === "Records"
      ? views.recordBook(insight, players)
      : titleView === "Set 19 builds"
-       ? buildLibrary()
+       ? '<div id="buildLibrary">' + builds.controls(players) + "</div>"
        : awardLibrary(list, exclusive)
  }
  `;
@@ -667,6 +692,7 @@ function viewAwards(t) {
   writeRoute();
   $("#body").innerHTML = awardsView();
   icons();
+  builds.mount($("#buildLibrary"), players);
 }
 function portrait(id, tier) {
   const c = catalog.champions[id];
@@ -677,36 +703,6 @@ function guide(c) {
   if (!c.listed)
     return `<span title="No longer on the current Academy tier list">${esc(c.name)} · Archived</span>`;
   return `<a class="guide-link" target="_blank" rel="noopener noreferrer" href="/anvil?comp=${encodeURIComponent(c.slug)}" title="Open ${esc(c.name)} in Anvil" aria-label="Open ${esc(c.name)} in Anvil">${esc(c.name)} ${icon("anvil")}</a>`;
-}
-function buildLibrary() {
-  return `<div class="caption rules"><a href="https://tftacademy.com/tierlist/comps" target="_blank" rel="noopener">Build guides · Patch ${catalog.version}</a><input type="search" id="find" aria-label="Search builds" placeholder="Champion or build" oninput="filterBuilds(this.value)"></div><div id="library" class="grid">${buildCards("")}</div>`;
-}
-function buildCards(query) {
-  const clean = (str) => str.toLowerCase().replace(/[^a-z0-9]/g, "");
-  return (
-    catalog.comps
-      .filter((c) => c.listed)
-      .filter((c) =>
-        clean(
-          [
-            c.name,
-            c.style,
-            ...c.units.map((id) => catalog.champions[id].name),
-          ].join(" "),
-        ).includes(clean(query)),
-      )
-      .map((c) => {
-        const hits = players.flatMap((p) =>
-          p.builds.filter((t) => t.key === c).map((t) => [p, t.count]),
-        );
-        return `<div class="card build"><div class="caption">${esc(c.tier)} tier · ${esc(c.style)}</div><h3>${guide(c)}</h3><div class="board">${c.units.map((id) => portrait(id)).join("")}</div>${hits.map(([p, n]) => `<button onclick="profile(${players.indexOf(p)},1)">${name(p)} × ${n}</button>`).join("")}</div>`;
-      })
-      .join("") || "No matching builds."
-  );
-}
-function filterBuilds(value) {
-  $("#library").innerHTML = buildCards(value);
-  icons();
 }
 function compare() {
   if (pendingPair)
@@ -1457,7 +1453,6 @@ function redrawMatches() {
   const expanded = new Set(
     [...document.querySelectorAll(".game[open]")].map((el) => el.dataset.board),
   );
-  const search = $("#find")?.value;
   const active = document.activeElement;
   const searchId = ["find", "awardQuery"].includes(active?.id) && active.id;
   const field =
@@ -1468,10 +1463,7 @@ function redrawMatches() {
       ? [active.selectionStart, active.selectionEnd]
       : null;
   draw(true);
-  if (search && $("#find")) {
-    $("#find").value = search;
-    filterBuilds(search);
-  }
+
   const race = dialog.querySelector(".race-rule")?.dataset.race;
   if (dialog.open && race != null) {
     openTitleRace(Number(race));
@@ -1931,7 +1923,12 @@ Object.assign(window, {
   },
   openTitleRace,
   titleGames,
-  filterBuilds,
+  openComps: () => {
+    builds.reset();
+    titleView = "Set 19 builds";
+    routePage(2);
+    $("#buildLibrary")?.scrollIntoView({ block: "nearest" });
+  },
   pin,
   challenge,
   copyReceipt,
@@ -1950,6 +1947,7 @@ Object.assign(window, {
   },
   toggleDemo: () => {
     sample = !sample;
+    builds.reset();
     archiveView = { ids: new Set(), mode: "all", limit: 12 };
     receiptFilters[0] = filters();
     receiptFilters[1] = filters();

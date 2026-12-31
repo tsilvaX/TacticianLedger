@@ -38,7 +38,47 @@ async function artwork(height, demo) {
     link.href = canvas.toDataURL("image/png");
     link.click();
   }
-  return { c, faces, canvas, text, save };
+  function box(x, y, w, h, r, color) {
+    c.fillStyle = color;
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+    c.fill();
+  }
+  function placement(place, x, cy) {
+    box(
+      x,
+      cy,
+      39,
+      37,
+      8,
+      !place
+        ? "#ffffff08"
+        : place === 1
+          ? "#ffda73"
+          : place <= 4
+            ? "#235448"
+            : place > 6
+              ? "#63374d"
+              : "#574c6b",
+    );
+    text(
+      place ?? "–",
+      x + 12,
+      cy + 27,
+      !place
+        ? "#7c7294"
+        : place === 1
+          ? "#30251a"
+          : place <= 4
+            ? "#8af1bf"
+            : place > 6
+              ? "#ffc1ce"
+              : "#ede8fe",
+      23,
+      27,
+    );
+  }
+  return { c, faces, canvas, text, save, box, placement };
 }
 
 export async function downloadRecap(match, compName, demo) {
@@ -92,16 +132,10 @@ export async function downloadRecap(match, compName, demo) {
 }
 export async function downloadSession(s, demo) {
   const line = 190 + Math.floor((s.rounds.length - 1) / 14) * 44;
-  const { c, canvas, faces, text, save } = await artwork(
+  const { c, canvas, faces, text, save, box, placement } = await artwork(
     430 + line * s.scores.length,
     demo,
   );
-  function box(x, y, w, h, r, color) {
-    c.fillStyle = color;
-    c.beginPath();
-    c.roundRect(x, y, w, h, r);
-    c.fill();
-  }
   text(sessionDate(s), 54, 165, "#fffbff", 67, 815);
   text(sessionTime(s), 58, 216, "#d7cbe9", 30, 850);
   text(gameCount(s.rounds.length), 901, 143, "#ffd77f", 42, 246);
@@ -145,38 +179,7 @@ export async function downloadSession(s, demo) {
     places.forEach((place, j) => {
       const x = 236 + (j % 14) * 48,
         cy = y + 99 + Math.floor(j / 14) * 44;
-      box(
-        x,
-        cy,
-        39,
-        37,
-        8,
-        !place
-          ? "#ffffff08"
-          : place === 1
-            ? "#ffda73"
-            : place <= 4
-              ? "#235448"
-              : place > 6
-                ? "#63374d"
-                : "#574c6b",
-      );
-      text(
-        place ?? "–",
-        x + 12,
-        cy + 27,
-        !place
-          ? "#7c7294"
-          : place === 1
-            ? "#30251a"
-            : place <= 4
-              ? "#8af1bf"
-              : place > 6
-                ? "#ffc1ce"
-                : "#ede8fe",
-        23,
-        27,
-      );
+      placement(place, x, cy);
     });
   });
   text(
@@ -189,4 +192,55 @@ export async function downloadSession(s, demo) {
   );
   text(s.moments[0].text, 58, canvas.height - 30, "#f2eaff", 32, 1060);
   save("session-" + s.id);
+}
+export async function downloadComp(report, period, demo) {
+  const { comp, n, people, avg, top, wins } = report;
+  if (!people.length) return;
+  const { c, canvas, faces, text, save, box, placement } = await artwork(
+    425 + people.length * 140,
+    demo,
+  );
+  text(comp.name, 54, 160, "#fffbff", 64, 1080);
+  text(period, 58, 209, "#d7cbe9", 26, 1080);
+  const columns = [
+    ["TACTICIAN", 82],
+    ["GAMES", 493],
+    ["AVG.", 640],
+    ["TOP 4", 791],
+    ["WINS", 1006],
+  ];
+  columns.forEach(([label, x]) => text(label, x, 271, "#c6bddf", 21, 185));
+  function metrics(count, place, fours, firsts, y) {
+    text(count, 493, y, "#ffffff", 37, 108);
+    text(place.toFixed(2), 640, y, "#ffffff", 37, 124);
+    text(`${fours}/${count}`, 791, y, "#94f2c6", 37, 187);
+    text(firsts, 1006, y, "#ffdd83", 37, 116);
+  }
+  people.forEach(({ player, hits, n, avg, top, wins }, i) => {
+    const { color, index } = resident(player.id),
+      y = 290 + i * 140;
+    box(49, y, 1102, 127, 19, "#ffffff10");
+    if (faces.naturalWidth) {
+      const rect = rigs[index].head.rect;
+      const w = (96 * rect[2]) / rect[3];
+      c.drawImage(faces, ...rect, 125 - w / 2, y + 15, w, 96);
+    }
+    text(nick(player), 199, y + 52, color, 33, 265);
+    hits
+      .slice(0, 5)
+      .forEach(({ placement: v }, j) => placement(v, 199 + 47 * j, y + 70));
+    metrics(n, avg, top, wins, y + 75);
+  });
+  const y = canvas.height - 75;
+  text("Total", 80, y, "#f0eaff", 36, 335);
+  metrics(n, avg, top, wins, y);
+  text(
+    "Estimated from final boards   ·   Last five placements, newest first",
+    58,
+    canvas.height - 23,
+    "#beb6d6",
+    20,
+    1070,
+  );
+  save("comp-" + comp.slug);
 }

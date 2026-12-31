@@ -313,6 +313,43 @@ try {
   console.log(
     "Placement distribution, pair selection, swapping and shared outcomes passed",
   );
+  await q.locator(".comp-teaser").click();
+  assert.match(q.url(), /list=builds/);
+  await q.selectOption("#count", "0");
+  await q.selectOption("#compScope", "shared");
+  await q.selectOption("#compSort", "top");
+  await q.fill("#find", "yuumi jinx");
+  assert((await q.locator(".comp-person:visible").count()) >= 2);
+  const selectedComp = await q
+    .locator(".comp-summary[aria-expanded=true] b")
+    .innerText();
+  const compCount = Number(
+    await q.locator(".comp-person strong").first().innerText(),
+  );
+  assert.equal(
+    await q.evaluate(() => document.documentElement.scrollWidth),
+    390,
+  );
+  const png = q.waitForEvent("download");
+  await q.locator(".comp-export:visible").click();
+  assert.match((await png).suggestedFilename(), /comp-.*\.png$/);
+  await q.locator(".comp-player:visible").first().click();
+  assert(
+    (await q.locator("dialog .pager").innerText()).endsWith("of " + compCount),
+  );
+  assert(
+    (await q.locator(".history-focus").innerText()).includes(selectedComp),
+  );
+  await q.keyboard.press("Escape");
+  await q.fill("#find", "nonsense");
+  await q.locator(".comp-clear").click();
+  await q.selectOption("#compScope", "guides");
+  await q.locator(".comp-summary[aria-expanded=false]").first().click();
+  assert.equal(await q.locator(".comp-detail:visible").count(), 1);
+  await q.goBack();
+  console.log(
+    "Squad comp stats, individual match evidence, filter reset and PNG passed",
+  );
   await q.locator(".last-session").click();
   await q.waitForSelector(".session-cast canvas");
   assert.equal(
