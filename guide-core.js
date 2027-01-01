@@ -128,6 +128,48 @@ export function removedItems(base, other) {
   });
 }
 
+// The guide and each distinct one-slot replacement use independent, exact
+// published samples. Do not infer a missing trio from single-item averages.
+export function guideSwaps(
+  catalog,
+  data,
+  player,
+  key,
+  { min = 100, locked = [] } = {},
+) {
+  if (
+    !key ||
+    !player ||
+    player.gear.length !== 3 ||
+    player.gear.includes(key) ||
+    ![key, ...player.gear].every((id) => Object.hasOwn(catalog.items, id)) ||
+    !data ||
+    data.unit !== player.id ||
+    data.patch !== catalog.patch
+  )
+    return [];
+  const rows = [{ out: null, gear: player.gear }];
+  for (const out of new Set(player.gear)) {
+    const keep = removedItems(player.gear, [out]);
+    rows.push({ out, keep, gear: [key, ...keep] });
+  }
+  const signature = (ids) => ids.slice().sort().join("|");
+  const wanted = new Map(rows.map((r) => [signature(r.gear), r]));
+  for (const [ids, n, sum, top] of data.trios) {
+    const match = wanted.get(signature(ids));
+    if (!match) continue;
+    match.row = match.row === undefined ? [n, sum, top] : null;
+  }
+  for (const result of rows) {
+    if (!result.out || !result.row) continue;
+    if (removedItems(locked, result.keep).length) result.blocked = "locked";
+    else if (result.row[0] < min) result.blocked = "sample";
+    else if (result.keep.some((id) => catalog.items[id].type !== "craftables"))
+      result.blocked = "special";
+  }
+  return rows;
+}
+
 export function builds(
   catalog,
   stats,

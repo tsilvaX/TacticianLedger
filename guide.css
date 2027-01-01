@@ -2578,3 +2578,151 @@ button.comparison:enabled:hover {
     display: none;
   }
 }
+
+/* Keep the three guide slots in view when comparing one-item swaps. */
+#swapDialog {
+  width: min(718px, 96vw);
+  background: var(--panel);
+  font-variant-numeric: tabular-nums;
+}
+#swapDialog .title {
+  background: var(--head);
+}
+#swapContext,
+.swap-out,
+[data-swaps],
+[data-swap] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#swapContext {
+  flex-wrap: wrap;
+  padding: 12px 15px;
+}
+#swapContext .portrait,
+#swapContext .item {
+  width: 31px;
+  height: 31px;
+}
+#swapContext b {
+  font-size: 15px;
+}
+#swapContext svg {
+  color: var(--sub);
+  margin-inline: 6px;
+}
+#swapContext small {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--sub);
+}
+[data-swaps],
+[data-swap] {
+  flex: none;
+  padding: 4px 6px;
+  font-size: 12px;
+  border-radius: 5px;
+  background: var(--active);
+  color: #d5c9ff;
+  gap: 4px;
+  white-space: nowrap;
+}
+[data-swaps]:hover,
+[data-swap]:hover {
+  background: #463971;
+}
+[data-swaps] svg,
+[data-swap] svg {
+  width: 14px;
+  height: 14px;
+}
+.swap-line {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(128px, 1fr) 112px 50px 62px 68px 92px;
+  column-gap: 12px;
+  padding: 10px 15px;
+  border-top: 1px solid var(--line);
+}
+.swap-line > :nth-child(n + 3) {
+  text-align: right;
+}
+.swap-head {
+  font-size: 12px;
+  color: var(--sub);
+  background: var(--head);
+}
+#swapRows .swap-line:first-child {
+  background: #1d2533;
+}
+.swap-out {
+  font-weight: 650;
+}
+.swap-line .gear {
+  --size: 32px;
+  gap: 4px;
+}
+.swap-action {
+  justify-self: end;
+  color: var(--sub);
+}
+.swap-line .swap-missing {
+  grid-column: 3 / -1;
+  text-align: left;
+  padding-left: 12px;
+  color: var(--sub);
+  font-size: 12px;
+}
+#swapNotes {
+  padding: 11px 15px;
+  border-top: 1px solid var(--line);
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.6;
+}
+@media (max-width: 640px) {
+  #swapContext {
+    padding: 12px 10px;
+  }
+  #swapContext small {
+    display: none;
+  }
+  .swap-head {
+    display: none;
+  }
+  .swap-line {
+    grid-template-columns: auto auto auto minmax(88px, 1fr);
+    gap: 9px 14px;
+    padding-inline: 10px;
+  }
+  .swap-line > :nth-child(n + 3) {
+    text-align: left;
+  }
+  .swap-line .swap-out {
+    grid-column: 1 / 4;
+  }
+  #swapRows .swap-line:not(:first-child) .swap-out::before {
+    content: "Drop";
+    color: var(--sub);
+    font-size: 11px;
+  }
+  .swap-line .gear {
+    --size: 26px;
+    justify-self: end;
+  }
+  .swap-line .swap-missing {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+  .swap-line [data-stat]::before {
+    content: attr(data-stat);
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--sub);
+  }
+  [data-swap] {
+    padding-block: 8px;
+  }
+}

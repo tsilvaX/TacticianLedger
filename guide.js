@@ -1,6 +1,7 @@
 import { setupLayout } from "./guide-layout.js";
 import {
   compareTrios,
+  guideSwaps,
   sharedOffer,
   offerPath,
   tierOrder,
@@ -606,6 +607,89 @@ function renderTiers() {
     })
     .join("");
 }
+const swapDialog = $("swapDialog");
+const swapIcon = svg("M3 7h17l-4-4M21 17H4l4 4");
+let swaps = [],
+  swapTarget;
+function renderSwaps() {
+  // A late response can change the automatic holder behind the dialog.
+  // Keep this comparison and its lock buttons on the champion that opened it.
+  const { player, key } = swapTarget;
+  const data = stats[player.id];
+  const min = +$("min").value;
+  swaps = guideSwaps(catalog, data, player, key, { min, locked: locks });
+  const id = player.id;
+  const icons = (keys) =>
+    keys
+      .map(
+        (k) =>
+          `<span class="item" title="${esc(itemName(k))}">${img(k)}</span>`,
+      )
+      .join("");
+  fill(
+    "swapContext",
+    `${portrait(id)}<b>${esc(name(id))}</b>${swapIcon}${icons([key])}<b>${esc(itemName(key))}</b><small>${esc(comp.title)}</small>`,
+  );
+  const reasons = {
+    locked: "Item locked",
+    sample: "Below " + min,
+    special: "Special pair",
+  };
+  const active = $("swapRows").contains(document.activeElement)
+    ? document.activeElement.dataset.swap
+    : null;
+  const html = swaps
+    .map(({ out, gear, keep, row, blocked }, i) => {
+      const label = out ? icons([out]) + esc(itemName(out)) : "Guide build";
+      const action = !out
+        ? ""
+        : blocked
+          ? `<small>${reasons[blocked]}</small>`
+          : `<button data-swap="${i}" aria-label="Lock ${esc(keep.map(itemName).join(" and "))}">${lockIcon}Lock pair</button>`;
+      const metrics = row
+        ? `<b data-stat="Avg">${average(row).toFixed(2)}</b>
+      <span data-stat="Top 4">${((100 * row[2]) / row[0]).toFixed(1)}%</span>
+      <span data-stat="Games" class="${row[0] < Math.max(100, min) ? "thin" : ""}">${count(row[0])}</span>
+      <span class="swap-action">${action}</span>`
+        : '<span class="swap-missing">No published sample</span>';
+      return `<div class="swap-line"><span class="swap-out">${label}</span>
+      <span class="gear">${icons(gear)}</span>${metrics}</div>`;
+    })
+    .join("");
+  fill(
+    "swapRows",
+    html || `<p class="empty">${esc(issues[id] || "Checking MetaTFT…")}</p>`,
+  );
+  if (active)
+    $("swapRows")
+      .querySelector(`[data-swap="${active}"]`)
+      ?.focus({ preventScroll: true });
+  const cached = data && (issues[id] || Date.now() - data.updated > 86400000);
+  $("swapNotes").textContent =
+    `MetaTFT · Ranked Plat+ · All comps · 3 days · ${catalog.patch}` +
+    (data ? " · " + (cached ? "Cached · " : "") + stamp(data.updated) : "") +
+    " · All published samples. Lock pair keeps the other two items in your trio list.";
+}
+function openSwaps() {
+  if (!$("base").querySelector("[data-swaps]") || swapDialog.open) return;
+  swapTarget = { player: trioList.player, key: trioList.key };
+  $("tip").hidden = true;
+  renderSwaps();
+  swapDialog.showModal();
+  swapDialog.scrollTop = 0;
+}
+$("swapRows").onclick = (e) => {
+  const button = e.target.closest("[data-swap]");
+  if (!button) return;
+  const option = swaps[+button.dataset.swap];
+  if (!option?.row || option.blocked || !option.keep) return;
+  locks = [...option.keep];
+  lockedUnit = swapTarget.player.id;
+  inspected = lockedUnit;
+  swapDialog.close();
+  renderRanking();
+  $("builds").focus({ preventScroll: true });
+};
 const compareDialog = $("offerCompare");
 let comparisonKeys = [];
 function openComparison() {
@@ -818,6 +902,10 @@ function renderBuilds(id, key, noFit = false) {
   };
   const data = stats[id];
   const rows = builds(catalog, data, player, key, settings);
+  const canSwap = key && player.gear.length === 3 && !player.gear.includes(key);
+  const baseLabel = canSwap
+    ? `<button data-swaps title="Compare one-item swaps (S)" aria-label="Compare guide swaps" aria-haspopup="dialog">${swapIcon}Swaps</button>`
+    : "<span>Guide build</span>";
   fill(
     "holder",
     (noFit ? option("", "Select unit", "") : "") + options(noFit ? "" : id),
@@ -826,7 +914,7 @@ function renderBuilds(id, key, noFit = false) {
     "base",
     noFit
       ? ""
-      : `<span>Guide build</span><div class="gear">${gearChoices(player.gear) || "—"}</div><span class="sub">${esc(player.gear.map(shortItem).join(" · "))}</span>
+      : `${baseLabel}<div class="gear">${gearChoices(player.gear) || "—"}</div><span class="sub">${esc(player.gear.map(shortItem).join(" · "))}</span>
     <div class="held"><span class="gear">${lockSlots()}</span><button data-lock aria-haspopup="dialog" aria-label="Lock crafted items" title="Keep items already built on ${esc(name(id))}">${lockIcon}${locks.length ? `${locks.length}/2` : "Lock items"}</button></div>`,
   );
   $("regular").hidden = !selected;
@@ -881,7 +969,7 @@ function renderBuilds(id, key, noFit = false) {
     const same = trioList?.identity === identity;
     const top = same ? $("builds").scrollTop : 0;
     const shown = same ? trioList.cursor : 0;
-    trioList = { identity, player, rows, data, empty, cursor: 0 };
+    trioList = { identity, player, key, rows, data, empty, cursor: 0 };
     const moreSamples =
       settings.min > 1 && data && !noFit
         ? builds(catalog, data, player, key, { ...settings, min: 1 }).length -
@@ -896,6 +984,7 @@ function renderBuilds(id, key, noFit = false) {
     $("builds").scrollTop = top;
     requestAnimationFrame(scrollCue);
   }
+  if (swapDialog.open) renderSwaps();
   const note =
     (issues[id] || Date.now() - data?.updated > 86400000) && data
       ? "Cached · "
@@ -1158,6 +1247,7 @@ document.querySelector("main").onclick = (e) => {
   if (!button) return;
   const a = button.dataset;
   if (a.shareOffer !== undefined) return copyOffer(button);
+  if (a.swaps !== undefined) return openSwaps();
   if (a.lock !== undefined) return openLocks();
   if (a.unlock !== undefined) return toggleLock(null, +a.unlock);
   if (a.unlockAll !== undefined) return unlockAll();
@@ -1205,6 +1295,7 @@ document.querySelector("main").onclick = (e) => {
 };
 
 document.addEventListener("keydown", (e) => {
+  if (swapDialog.open) return;
   if (compareDialog.open) {
     if (
       !e.ctrlKey &&
@@ -1244,6 +1335,10 @@ document.addEventListener("keydown", (e) => {
     }
     return;
   }
+  if (e.key.toLowerCase() === "s" && !e.repeat) {
+    openSwaps();
+    return;
+  }
   if (e.key.toLowerCase() === "c" && offers.length >= 2) {
     e.preventDefault();
     openComparison();
@@ -1269,6 +1364,7 @@ function explain(e) {
   if (
     e.pointerType === "touch" ||
     compareDialog.open ||
+    swapDialog.open ||
     finderDialog.open ||
     document.body.classList.contains("resizing")
   )
@@ -1338,7 +1434,7 @@ function sourceNotes() {
     <p>Last three days on the matching patch. Results cover the champion across all comps. The offer table uses games with one copy of the item. Trio rows use exact three-item builds. Placement reflects the whole game and can depend on when items were acquired.</p>
     <p>By default the other slots are craftable items. “All partners” includes special items. “Fewest swaps” keeps as many guide items as possible. Replacements compare with the final board. Small samples are marked in amber.</p>
     ${ids.map((id) => `<div class="dataRow"><b>${esc(name(id))}</b><span>${stats[id] ? stamp(stats[id].updated) : "—"}</span><span class="thin">${esc(issues[id] ? (stats[id] ? "Cached" : issues[id]) : "")}</span></div>`).join("")}
-    <p>Checks every five minutes while visible. Press / to search, Enter to select, 1–4 to inspect a row, C to compare two or more offers, or Esc to clear. The comparison shows the first published trio for each offer under its filters. Opening a row applies those filters. Drag a divider to resize. Double-click it or press Enter to restore its default height.</p>`;
+    <p>Checks every five minutes while visible. Press / to search, Enter to select, 1–4 to inspect a row, C to compare offers, S to compare guide swaps, or Esc to clear. The offer comparison shows the first published trio for each offer under its filters. Opening a row applies those filters. Drag a divider to resize. Double-click it or press Enter to restore its default height.</p>`;
 }
 $("status").onclick = () => {
   if (!comp) return;
@@ -1457,6 +1553,7 @@ function acceptCatalog(data) {
     return;
   }
   if (compareDialog.open) compareDialog.close();
+  if (swapDialog.open) swapDialog.close();
   const prev = catalog;
   const changed = prev?.patch !== data.patch;
   catalog = data;

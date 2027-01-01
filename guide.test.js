@@ -12,6 +12,7 @@ import {
   artifactMatches,
   builds,
   compareTrios,
+  guideSwaps,
   coreUnits,
   lineup,
   matchItems,
@@ -162,6 +163,50 @@ test("match a guide or champion before an unendorsed S-tier item and allow a loc
   assert.deepEqual(matchItems(fixture.items, choices, "gambler's blade"), [
     "blade",
   ]);
+});
+test("one-slot swaps use published exact guide trios and respect locks and game minimums", () => {
+  const [guide, buff, jg, flail] = guideSwaps(fixture, stats, player, key);
+  assert.deepEqual(guide.row, [1110, 4500, 690]);
+  assert.equal(buff.out, "buff");
+  assert.deepEqual(buff.keep, ["jg", "flail"]);
+  assert.deepEqual(buff.row, [150, 600, 75]);
+  assert.equal(buff.blocked, undefined);
+  assert.equal(jg.row, undefined);
+  assert.equal(flail.blocked, "sample");
+  assert.equal(
+    guideSwaps(fixture, stats, player, key, { min: 1 })[3].blocked,
+    undefined,
+  );
+  assert.equal(
+    guideSwaps(fixture, stats, player, key, { locked: ["buff"] })[1].blocked,
+    "locked",
+  );
+  for (const wrong of [
+    undefined,
+    { ...stats, unit: "wrong" },
+    { ...stats, patch: "19.1" },
+  ])
+    assert.deepEqual(guideSwaps(fixture, wrong, player, key), []);
+  assert.deepEqual(guideSwaps(fixture, stats, player, ""), []);
+  assert.deepEqual(guideSwaps(fixture, stats, player, "jg"), []);
+  assert.deepEqual(
+    guideSwaps(fixture, stats, { id, gear: ["jg", "buff"] }, key),
+    [],
+  );
+});
+test("guide swaps count duplicate items once per unique replacement, never combine ambiguous samples", () => {
+  const two = { id, gear: ["jg", "jg", "buff"] };
+  const data = {
+    ...stats,
+    trios: [...stats.trios, [["jg", key, "jg"], 111, 315, 89]],
+  };
+  const rows = guideSwaps(fixture, data, two, key, { locked: ["jg", "jg"] });
+  assert.equal(rows.length, 3);
+  assert.equal(rows[1].blocked, "locked");
+  assert.deepEqual(rows[2].keep, ["jg", "jg"]);
+  assert.deepEqual(rows[2].row, [111, 315, 89]);
+  data.trios.push([[key, "jg", "jg"], 150, 450, 90]);
+  assert.equal(guideSwaps(fixture, data, two, key)[2].row, null);
 });
 test("show real trios with the required item, exact swap, sample and partner filters", () => {
   const rows = (options) => builds(fixture, stats, player, key, options);

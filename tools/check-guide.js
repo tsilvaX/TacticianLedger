@@ -45,6 +45,7 @@ try {
     );
   async function expectNoItem() {
     assert.equal(await page.textContent("#trioKey"), "No required item");
+    assert.equal(await page.locator("[data-swaps]").count(), 0);
     assert.equal(await page.locator("#ranking .chosen").count(), 0);
     assert.equal(await page.locator("#regular").isVisible(), false);
   }
@@ -187,6 +188,65 @@ try {
   await page.selectOption("#holder", "DA_Yuumi19");
   await expectItem(keys[0]);
   console.log("Verified item locks and changing holders");
+  await ready();
+  const checksBefore = calls.length;
+  await click("[data-swaps]");
+  await page.waitForSelector("#swapDialog[open]");
+  const rows = page.locator("#swapRows .swap-line");
+  const unit = catalog.comps
+    .find((c) => c.slug === result)
+    .board.find((p) => p.id === "DA_Yuumi19");
+  assert.equal(await rows.count(), new Set(unit.gear).size + 1);
+  for (const row of await rows.all()) {
+    const ids = await row
+      .locator(".gear img")
+      .evaluateAll((ns) => ns.map((n) => n.dataset.id).sort());
+    const sample = seed.DA_Yuumi19.trios.find(
+      ([parts]) => [...parts].sort().join() === ids.join(),
+    );
+    if (!sample) {
+      assert.equal(await row.locator(".swap-missing").count(), 1);
+      assert.equal(await row.locator("[data-swap]").count(), 0);
+    } else {
+      const [, n, sum, top] = sample;
+      assert.deepEqual(await row.locator("[data-stat]").allTextContents(), [
+        (sum / n).toFixed(2),
+        ((100 * top) / n).toFixed(1) + "%",
+        n.toLocaleString("en-US"),
+      ]);
+    }
+  }
+  await page.keyboard.press("Escape");
+  await expectItem(keys[0]);
+  assert.equal(await page.locator(".held [data-unlock]").count(), 0);
+  await page.keyboard.press("s");
+  await page.waitForSelector("#swapDialog[open]");
+  await page.setViewportSize({ width: 320, height: 700 });
+  assert(
+    await page
+      .locator("#swapDialog")
+      .evaluate((n) => n.scrollWidth === n.clientWidth),
+  );
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const swap = page.locator(".swap-line:has([data-swap])").first();
+  const trio = await swap
+    .locator(".gear img")
+    .evaluateAll((ns) => ns.map((n) => n.dataset.id).sort());
+  await swap.locator("button").click();
+  assert.equal(await page.locator(".held [data-unlock]").count(), 2);
+  assert.equal(await page.locator("#builds .build").count(), 1);
+  assert.deepEqual(
+    await page
+      .locator("#builds .build .gear:first-child img")
+      .evaluateAll((ns) => ns.map((n) => n.dataset.id).sort()),
+    trio,
+  );
+  await click("[data-unlock]");
+  await click("[data-unlock]");
+  assert.equal(calls.length, checksBefore);
+  console.log(
+    "Verified published swap counts, missing trios, mobile sizing and locking a pair without a request",
+  );
   await click("#regular");
   assert.equal(await page.innerText("#totalTrios"), standardCount);
   const n = Number(await page.innerText("#totalTrios"));
