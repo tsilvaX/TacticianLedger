@@ -23,6 +23,7 @@ import {
   migratePins,
   matchHistory,
   mergeGames,
+  restoreGear,
   archivePages,
   sampleGames,
   standings,
@@ -203,6 +204,89 @@ test("public provider filters sets, strips identifiers and ignores placeholder K
   assert.equal(games.length, 1);
   assert.ok(!JSON.stringify(games).includes("hidden"));
   assert.equal(stats({ games }).values[11], null);
+});
+test("OP.GG references resolve only direct item slots in the unfiltered match list", () => {
+  const ref = "$5d:1:props:data:matches:matches:0:units:0:items:0";
+  const first = {
+    id: "NA1_3",
+    set: 19,
+    queueId: 1230,
+    units: [{ items: [{ key: "DA_Armor", owner: "hidden" }] }],
+  };
+  const match = {
+    id: "NA1_4",
+    placement: 3,
+    set: 19,
+    queueId: 1100,
+    startedAt: 1,
+    traits: [],
+    units: [
+      { key: "DA_Ekko19", star: 2, items: [ref, ref, { key: "DA_Helm" }] },
+      {
+        key: "DA_Yuumi19",
+        star: 1,
+        items: [ref.replace("items", "private"), ref + "9", "$unknown"],
+      },
+    ],
+  };
+  const html =
+    "<script>self.__next_f.push(" +
+    JSON.stringify([1, JSON.stringify({ matches: [first, match] })]) +
+    ")</script>";
+  const [result] = publicMatches(html);
+  assert.deepEqual(result.units[0].itemNames, [
+    "DA_Armor",
+    "DA_Armor",
+    "DA_Helm",
+  ]);
+  assert.equal(result.units[1].items, 3);
+  assert.equal(result.units[1].itemNames, undefined);
+  assert.ok(!JSON.stringify(result).includes("hidden"));
+});
+test("partial updates retain known trios without inventing gear on a second copy", () => {
+  const unit = {
+    character_id: "DA_Jinx19",
+    tier: 2,
+    items: 3,
+    itemNames: ["A", "B", "B"],
+  };
+  const partial = { ...unit, itemNames: ["B", "B"] };
+  const merge = (a, b) =>
+    mergeGames([{ mid: "1", units: a }], [{ mid: "1", units: b }])[0].units;
+  assert.deepEqual(merge([unit], [partial]), [unit]);
+  for (const other of [
+    { ...unit, itemNames: ["A", "A"] },
+    { ...unit, items: 0, itemNames: [] },
+    { ...unit, itemNames: ["C", "A", "B"] },
+  ])
+    assert.deepEqual(merge([unit], [other]), [other]);
+  const blank = { ...unit, itemNames: undefined };
+  assert.deepEqual(merge([unit, blank], [blank]), [blank]);
+  assert.deepEqual(merge([unit], [blank, partial]), [blank, partial]);
+});
+test("a better archived board restores old missing names without replacing newer readings", () => {
+  const unit = {
+    character_id: "DA_Jinx19",
+    tier: 2,
+    items: 3,
+    itemNames: ["A", "B", "B"],
+  };
+  const seed = { mid: "1", placement: 4, units: [unit], time: 5 };
+  const saved = {
+    ...seed,
+    time: 6,
+    before: { score: 20 },
+    units: [{ ...unit, items: 1, itemNames: ["B"] }],
+  };
+  assert.deepEqual(restoreGear(saved, seed), { ...saved, units: seed.units });
+  for (const changed of [
+    { mid: "2" },
+    { placement: 1 },
+    { units: [{ ...unit, tier: 3 }] },
+    { units: [{ ...unit, itemNames: ["C", "A", "A"] }] },
+  ])
+    assert.equal(restoreGear(saved, { ...seed, ...changed }), saved);
+  assert.equal(restoreGear(seed, saved), seed);
 });
 test("verified snapshot contains only Set 19 standard games", () => {
   for (const games of Object.values(snapshot.players)) {

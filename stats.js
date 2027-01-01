@@ -20,6 +20,80 @@ export function migratePins(pins) {
   return pins;
 }
 
+function includesGear(candidate, known) {
+  const remaining = candidate.itemNames?.slice() ?? [];
+  return known.every((id) => {
+    const at = remaining.indexOf(id);
+    if (at < 0) return false;
+    remaining.splice(at, 1);
+    return true;
+  });
+}
+
+// Preserve a more complete observation only when it belongs to a unique
+// holder and includes every reported copy. Never splice two builds together.
+function mergeUnits(previous, current) {
+  if (!current?.length) return previous;
+  const unique = new Map();
+  for (const u of previous) {
+    unique.set(u.character_id, unique.has(u.character_id) ? null : u);
+  }
+  const seen = new Set();
+  for (const u of current) {
+    if (seen.has(u.character_id)) unique.delete(u.character_id);
+    seen.add(u.character_id);
+  }
+  return current.map((unit) => {
+    const prior = unique.get(unit.character_id);
+    const known = unit.itemNames ?? [];
+    if (
+      !prior?.itemNames?.length ||
+      prior.itemNames.length <= known.length ||
+      (unit.items != null && unit.items !== prior.items)
+    )
+      return unit;
+    if (!includesGear(prior, known)) return unit;
+    return { ...unit, items: prior.items, itemNames: prior.itemNames };
+  });
+}
+
+// Earlier browser saves sometimes set the slot count to the number of
+// resolved names. The sync timestamp can be newer than these older boards.
+// Replace an incomplete board as a whole, retaining live timestamps and LP.
+export function restoreGear(saved, seed) {
+  if (
+    !saved ||
+    saved.mid !== seed.mid ||
+    saved.placement !== seed.placement ||
+    saved.units.length !== seed.units.length
+  )
+    return saved;
+  const count = (units) =>
+    units.reduce((n, u) => n + (u.itemNames?.length ?? 0), 0);
+  if (
+    count(saved.units) >= count(seed.units) ||
+    seed.units.some((u) => (u.itemNames?.length ?? 0) !== u.items)
+  )
+    return saved;
+  const lineup = (units) =>
+    units
+      .map((u) => u.character_id + ":" + u.tier)
+      .sort()
+      .join("|");
+  if (lineup(saved.units) !== lineup(seed.units)) return saved;
+  for (const u of saved.units) {
+    if (!u.itemNames?.length) continue;
+    if (
+      !seed.units.some(
+        (v) =>
+          u.character_id === v.character_id && includesGear(v, u.itemNames),
+      )
+    )
+      return saved;
+  }
+  return { ...saved, units: seed.units };
+}
+
 // A provider can lag behind or return a shorter page. Keep newer matches and
 // fill gaps in a public summary with the richer fields from the same lobby.
 export function mergeGames(...histories) {
@@ -43,17 +117,7 @@ export function mergeGames(...histories) {
       ]) {
         if (merged[key] == null && old[key] != null) merged[key] = old[key];
       }
-      if (old.units?.length) {
-        const oldUnits = new Map(old.units.map((u) => [u.character_id, u]));
-        merged.units = (game.units?.length ? game.units : old.units).map(
-          (unit) => {
-            const prior = oldUnits.get(unit.character_id);
-            return !unit.itemNames?.length && prior?.itemNames?.length
-              ? { ...unit, items: prior.items, itemNames: prior.itemNames }
-              : unit;
-          },
-        );
-      }
+      if (old.units?.length) merged.units = mergeUnits(old.units, game.units);
       if (!game.traits?.length && old.traits?.length)
         merged.traits = old.traits;
       byId.set(game.mid, merged);

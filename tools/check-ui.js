@@ -390,6 +390,10 @@ try {
   const png = q.waitForEvent("download");
   await q.locator(".comp-export:visible").click();
   assert.match((await png).suggestedFilename(), /comp-.*\.png$/);
+  await q.locator(".copy-build:visible").click();
+  const publicComp = await q.evaluate(() => navigator.clipboard.readText());
+  assert.match(publicComp, /list=builds&build=/);
+  assert.ok(!publicComp.includes("yuumi+jinx"));
   await q.locator(".comp-player:visible").first().click();
   assert(
     (await q.locator("dialog .pager").innerText()).endsWith("of " + compCount),
@@ -446,6 +450,20 @@ try {
   await reference.click();
   await q.waitForSelector(".reference-result");
   assert.equal(unitRequests, 2);
+  await q.locator(".copy-build:visible").click();
+  const publicTrio = await q.evaluate(() => navigator.clipboard.readText());
+  assert.ok(publicTrio.includes("build=" + refKey.replaceAll("|", ".")));
+  assert.match(publicTrio, /compare=1/);
+  const trioCard = q.waitForEvent("download");
+  await q.locator(".comp-export:visible").click();
+  const trioFile = await trioCard;
+  assert.match(trioFile.suggestedFilename(), /trio-Jinx-.*\.png$/);
+  const bytes = readFileSync(await trioFile.path());
+  assert.equal(bytes.readUInt32BE(16), 1200);
+  assert.equal(
+    bytes.readUInt32BE(20),
+    593 + 140 * (await q.locator(".comp-person").count()),
+  );
   assert.equal(
     await q.evaluate(() => document.documentElement.scrollWidth),
     390,
@@ -534,6 +552,61 @@ try {
   await q.waitForSelector("dialog .game[open]");
   assert.deepEqual(errors, []);
   console.log("Mobile sessions, PNG and both shared links passed");
+  await open(publicComp);
+  assert.equal(await q.locator(".comp-entry").count(), 1);
+  assert.equal(await q.locator(".comp-summary b").innerText(), selectedComp);
+  await open(publicTrio);
+  await q.waitForSelector(".reference-result");
+  assert.equal(
+    await q.locator(".comp-entry").getAttribute("data-slug"),
+    refKey,
+  );
+  assert.equal(
+    await q.locator('[data-kit="three"]').getAttribute("aria-pressed"),
+    "true",
+  );
+  await q.locator("nav button").first().click();
+  await q.goBack();
+  await q.waitForSelector(".reference-result");
+  assert.equal(q.url(), publicTrio);
+  await q.locator(".compare-unit").click();
+  assert.ok(!q.url().includes("compare="));
+  await q.locator("#buildFocus button").click();
+  assert.ok(!q.url().includes("build="));
+  await q.locator('[data-kit="one"]').click();
+  await q.fill("#find", "jinx guinsoo");
+  await q.selectOption("#compScope", "Thorns#ESP");
+  await q.locator(".copy-build").first().click();
+  const single = await q.evaluate(() => navigator.clipboard.readText());
+  assert.ok(single.includes("for=thorns") && !single.includes("ESP"));
+  await open(single);
+  assert.equal(await q.locator("#compScope").inputValue(), "Thorns#ESP");
+  await q.locator(".related-kits").click();
+  const filtered = await q
+    .locator(".comp-entry")
+    .evaluateAll((ns) => ns.map((n) => n.dataset.slug.split("|")));
+  assert.ok(filtered.length > 1);
+  assert.ok(
+    filtered.every(
+      ([id, ...keys]) =>
+        id === "DA_Jinx19" &&
+        keys.length === 3 &&
+        keys.includes("DA_GuinsoosRageblade"),
+    ),
+  );
+  assert.equal(
+    await q.evaluate(() => document.documentElement.scrollWidth),
+    390,
+  );
+  await open(publicTrio.replace("DA_Jinx19", "__proto__"));
+  assert.equal(await q.locator(".comp-entry").count(), 0);
+  assert.match(await q.locator(".history-empty").innerText(), /invalid/);
+  await q.locator(".comp-clear").click();
+  assert.ok(await q.locator(".comp-entry").count());
+  assert.deepEqual(errors, []);
+  console.log(
+    "Comp and item links, comparison state, exact related trios and item PNG passed",
+  );
 } finally {
   await b.close();
 }

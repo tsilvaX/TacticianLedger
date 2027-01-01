@@ -1,10 +1,77 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { squad } from "./stats.js";
+import { catalog } from "./catalog.js";
 import { dashboardPath, decodeRoute, publicHandle } from "./routes.js";
 
 const crew = squad.map((id) => ({ id, region: "americas" }));
 const roundTrip = (route) => decodeRoute(dashboardPath(route).slice(1));
+
+test("build links restore filters, the public player, comparison and repeated copies", () => {
+  const titleView = "Item stats";
+  const trio = {
+    key: "DA_Jinx19|DA_LastWhisper|DA_InfinityEdge|DA_InfinityEdge",
+    scope: squad[0],
+    compare: true,
+  };
+  const url = dashboardPath({
+    page: 2,
+    titleView,
+    queue: 1100,
+    count: 0,
+    build: trio,
+  });
+  assert.ok(url.includes("for=thorns"));
+  assert.ok(!url.includes("ESP"));
+  const route = decodeRoute(url.slice(1));
+  assert.deepEqual(route.build, {
+    ...trio,
+    key: "DA_Jinx19|DA_InfinityEdge|DA_InfinityEdge|DA_LastWhisper",
+  });
+  assert.equal(route.queue, 1100);
+  assert.equal(route.count, 0);
+  const single = {
+    key: "DA_Jinx19|DA_InfinityEdge",
+    scope: "squad",
+    compare: false,
+  };
+  assert.deepEqual(
+    roundTrip({ page: 2, titleView, build: single }).build,
+    single,
+  );
+  const comp = { key: catalog.comps[0].slug, scope: "squad", compare: false };
+  assert.deepEqual(
+    roundTrip({ page: 2, titleView: "Set 19 builds", build: comp }).build,
+    comp,
+  );
+  assert.equal(
+    roundTrip({ page: 2, titleView: "Shared", build: single }).build,
+    null,
+  );
+});
+test("unrecognized builds never select the first row or leak a private search", () => {
+  const path = "?view=awards&list=items&build=";
+  for (const raw of [
+    "DA_Jinx19.constructor",
+    "__proto__.DA_InfinityEdge",
+    "DA_Jinx19.DA_InfinityEdge.unknown",
+    "DA_Jinx19.DA_LastWhisper&for=custom",
+    "DA_Jinx19.DA_LastWhisper&build=b",
+    "",
+  ]) {
+    const route = decodeRoute(path + raw);
+    assert.equal(route.build.key, "");
+    assert.equal(dashboardPath(route), "/?view=awards&list=items");
+  }
+  for (const build of [
+    { key: "DA_Jinx19|DA_LastWhisper", scope: "Custom#123" },
+    { key: "private", scope: "squad" },
+  ])
+    assert.equal(
+      dashboardPath({ page: 2, titleView: "Item stats", build }),
+      "/?view=awards&list=items",
+    );
+});
 
 test("queue and sample filters survive tab navigation including all games", () => {
   for (const count of [0, 5, 20, 50, 100, 200, "week", "today", "patch"]) {

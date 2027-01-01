@@ -100,6 +100,29 @@ test("one observation per holder on a board, including two players in the same l
   );
   assert.ok(!wore(a.games[2], r.key));
 });
+test("related trios require an exact item ID on the selected holder across search and scope changes", () => {
+  const filter = { trios: true, contains: { holder: jinx, item: guinsoo } };
+  assert.equal(equipmentRows(rows, filter)[0].n, 2);
+  assert.equal(equipmentRows(rows, { ...filter, scope: b.id })[0].n, 1);
+  assert.equal(
+    equipmentRows(rows, { ...filter, query: "bloodthirster" }).length,
+    0,
+  );
+  assert.equal(
+    equipmentRows(rows, {
+      ...filter,
+      contains: { holder: jinx, item: radiant },
+    }).length,
+    0,
+  );
+  assert.equal(
+    equipmentRows(rows, {
+      ...filter,
+      contains: { holder: "DA_Yuumi19", item: guinsoo },
+    }).length,
+    0,
+  );
+});
 test("trios match exact counts in any order and cannot combine copies or unknown slots", () => {
   const results = equipmentRows(rows, { trios: true });
   assert.equal(results.length, 1);

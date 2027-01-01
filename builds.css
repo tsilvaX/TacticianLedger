@@ -385,17 +385,77 @@
     margin-left: 0;
   }
 }
-.comp-guide .comp-export {
-  color: var(--lavender);
-  font-size: 13px;
-  min-height: 32px;
+.build-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 18px;
 }
-.comp-export:hover {
+.build-actions button,
+#buildFocus button {
+  color: var(--lavender);
+  font: 650 13px DM;
+  min-height: 32px;
+  gap: 5px;
+}
+.build-actions svg,
+#buildFocus svg {
+  width: 16px;
+  height: 16px;
+}
+.build-actions button:hover,
+#buildFocus button:hover {
   color: var(--lime);
+}
+#buildFocus:not(:empty) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+  color: var(--muted);
+  font: 600 12px DM;
+}
+#buildFocus button {
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #312945;
+  text-align: left;
+  max-width: 100%;
+}
+.kit-detail > span > span {
+  display: inline-block;
+  color: var(--muted);
+  white-space: nowrap;
+}
+#buildLibrary,
+.award-tabs {
+  scroll-margin-top: 14px;
 }
 @media (max-width: 680px) {
   .comp-guide .board {
     flex: 1 1 100%;
+  }
+  .build-actions {
+    width: 100%;
+    gap: 2px 12px;
+    justify-content: flex-start;
+  }
+  .build-actions button,
+  .build-actions a {
+    font-size: 12px;
+    min-height: 34px;
+  }
+  .build-actions svg {
+    width: 14px;
+    height: 14px;
+  }
+  .build-actions:has(.related-kits) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .build-actions:has(.related-kits) button {
+    justify-content: flex-start;
   }
 }
 @media (prefers-reduced-motion: reduce) {

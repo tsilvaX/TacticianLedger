@@ -46,6 +46,7 @@ import {
   migratePins,
   matchHistory,
   mergeGames,
+  restoreGear,
   archivePages,
   standings,
   receipt,
@@ -92,23 +93,29 @@ function applySnapshot(snapshot) {
       p.source === "Import"
     )
       continue;
-    if (
-      p.synced &&
-      p.synced >= snapshot.asOf &&
-      p.games.length >= initial.length
-    ) {
-      const known = new Set(p.games.map((g) => g.mid));
-      if (initial.every((g) => known.has(g.mid))) continue;
-    }
+    const newer = !p.synced || snapshot.asOf > p.synced;
+    const seeds = new Map(initial.map((g) => [g.mid, g]));
+    const saved = newer
+      ? p.games
+      : p.games.map((g) => {
+          const seed = seeds.get(g.mid);
+          if (!seed) return g;
+          seeds.delete(g.mid);
+          return restoreGear(g, seed);
+        });
+    if (!newer && !seeds.size && saved.every((g, i) => g === p.games[i]))
+      continue;
     const next = {
       ...p,
-      games: mergeGames(initial, p.games),
+      games: newer
+        ? mergeGames(saved, initial)
+        : mergeGames(saved, seeds.values()),
       archiveTotal: Math.max(
         snapshot.archives?.[p.id] ?? 0,
         p.archiveTotal ?? 0,
       ),
     };
-    if (!p.synced || snapshot.asOf > p.synced) {
+    if (newer) {
       next.ratingMid = snapshot.ratingMids?.[p.id] ?? p.ratingMid;
       next.rating = snapshot.ratings?.[p.id] ?? p.rating;
       next.source = snapshot.sources?.[p.id];
@@ -293,7 +300,13 @@ const builds = compLibrary({
       ...filters(),
       focus: { gear: row.key, label: row.champion + " · " + row.label },
     }),
-  download: (row) =>
+  canShare: () => !sample,
+  onRouteChange: () => writeRoute(),
+  copyBuild: (build, button) => {
+    const path = dashboardPath({ page: 2, titleView, queue, count, build });
+    return copyUrl(new URL(path, location.origin), button);
+  },
+  download: (row, reference) =>
     downloadComp(
       row,
       [
@@ -302,6 +315,7 @@ const builds = compLibrary({
         new Date().toLocaleDateString(),
       ].join("   ·   "),
       sample,
+      reference,
     ),
   esc,
   icon,
@@ -312,6 +326,7 @@ const builds = compLibrary({
   dateLabel,
   options,
 });
+builds.restore(titleView, initialRoute.build);
 const views = makeViews({ esc, avatar, icon, name, dateLabel, chip, compName });
 const sessionUI = sessionViews({
   avatar,
@@ -519,7 +534,7 @@ function renderResults() {
       ? '<div id="activity">' + showActivity() + "</div>"
       : !players.length &&
           page !== 0 &&
-          !(page === 2 && titleView === "Set 19 builds")
+          !(page === 2 && ["Set 19 builds", "Item stats"].includes(titleView))
         ? "No matches in this selection."
         : page === 0
           ? '<div id="standings">' +
@@ -735,6 +750,7 @@ function awardsView() {
  `;
 }
 function viewAwards(t) {
+  builds.restore();
   titleView = t;
   writeRoute();
   $("#body").innerHTML = awardsView();
@@ -1437,7 +1453,10 @@ function save(
         })),
         units: units.map((u) => ({
           tier: Math.min(4, Math.max(1, Number(u.tier) || 1)),
-          items: u.itemNames?.length || u.items?.length || Number(u.items ?? 0),
+          items: Math.max(
+            u.itemNames?.length ?? 0,
+            Array.isArray(u.items) ? u.items.length : Number(u.items) || 0,
+          ),
           itemNames: Array.isArray(u.itemNames)
             ? u.itemNames.filter((id) => typeof id === "string").slice(0, 4)
             : undefined,
@@ -1728,6 +1747,7 @@ function writeRoute(push = false) {
     queue,
     count,
     titleView,
+    build: sample ? null : builds.selection(titleView),
     sessionId: sample ? null : session,
     duel: sample ? null : [players[a], players[b]],
   });
@@ -1736,6 +1756,7 @@ function writeRoute(push = false) {
 }
 function routePage(i) {
   const change = page !== i;
+  if (change && page === 2) builds.restore();
   page = i;
   pendingPair = null;
   sessionId = null;
@@ -1790,6 +1811,7 @@ window.addEventListener("popstate", () => {
   count = route.count;
   queue = route.queue;
   titleView = route.titleView;
+  builds.restore(titleView, route.build);
   draw();
   openLinkedView(syncing);
 });
@@ -2012,6 +2034,7 @@ Object.assign(window, {
   },
 });
 draw();
+if (initialRoute.build) $(".award-tabs")?.scrollIntoView({ block: "start" });
 if (location.hash)
   try {
     const list = JSON.parse(decodeURIComponent(location.hash.slice(1))).slice(

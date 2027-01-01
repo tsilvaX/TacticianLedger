@@ -161,6 +161,7 @@ export function equipmentRows(
     query = "",
     category = "",
     trios = false,
+    contains = null,
     sort = "games",
   } = {},
 ) {
@@ -174,6 +175,11 @@ export function equipmentRows(
   const rows = [];
   for (let r of index) {
     if ((r.gear.length === 3) !== trios) continue;
+    if (
+      contains &&
+      (r.holder !== contains.holder || !r.gear.includes(contains.item))
+    )
+      continue;
     if (category && !r.gear.some((key) => itemTypes[key] === category))
       continue;
     if (!terms.every((t) => r.text.includes(t))) continue;

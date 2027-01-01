@@ -193,15 +193,22 @@ export async function downloadSession(s, demo) {
   text(s.moments[0].text, 58, canvas.height - 30, "#f2eaff", 32, 1060);
   save("session-" + s.id);
 }
-export async function downloadComp(report, period, demo) {
+export async function downloadComp(report, period, demo, reference) {
   const { comp, n, people, avg, top, wins } = report;
   if (!people.length) return;
+  const offset = comp ? 0 : 48;
+  const trio = report.gear?.length === 3;
+  const extra = reference ? 120 : 0;
   const { c, canvas, faces, text, save, box, placement } = await artwork(
-    425 + people.length * 140,
+    425 + offset + extra + people.length * 140,
     demo,
   );
-  text(comp.name, 54, 160, "#fffbff", 64, 1080);
-  text(period, 58, 209, "#d7cbe9", 26, 1080);
+  text(comp?.name ?? report.champion, 54, 160, "#fffbff", 64, 1080);
+  if (!comp) {
+    text(trio ? "EXACT TRIO" : "SINGLE ITEM", 935, 78, "#d7cbe9", 24, 205);
+    text(report.label, 58, 211, "#ffdf91", 35, 1080);
+  }
+  text(period, 58, 209 + offset, "#d7cbe9", 26, 1080);
   const columns = [
     ["TACTICIAN", 82],
     ["GAMES", 493],
@@ -209,7 +216,9 @@ export async function downloadComp(report, period, demo) {
     ["TOP 4", 791],
     ["WINS", 1006],
   ];
-  columns.forEach(([label, x]) => text(label, x, 271, "#c6bddf", 21, 185));
+  columns.forEach(([label, x]) =>
+    text(label, x, 271 + offset, "#c6bddf", 21, 185),
+  );
   function metrics(count, place, fours, firsts, y) {
     text(count, 493, y, "#ffffff", 37, 108);
     text(place.toFixed(2), 640, y, "#ffffff", 37, 124);
@@ -218,7 +227,7 @@ export async function downloadComp(report, period, demo) {
   }
   people.forEach(({ player, hits, n, avg, top, wins }, i) => {
     const { color, index } = resident(player.id),
-      y = 290 + i * 140;
+      y = 290 + offset + i * 140;
     box(49, y, 1102, 127, 19, "#ffffff10");
     if (faces.naturalWidth) {
       const rect = rigs[index].head.rect;
@@ -231,16 +240,52 @@ export async function downloadComp(report, period, demo) {
       .forEach(({ placement: v }, j) => placement(v, 199 + 47 * j, y + 70));
     metrics(n, avg, top, wins, y + 75);
   });
-  const y = canvas.height - 75;
+  const y = canvas.height - 75 - extra;
   text("Total", 80, y, "#f0eaff", 36, 335);
   metrics(n, avg, top, wins, y);
+  if (reference) {
+    const { n, avg, top, wins, patch, updated } = reference;
+    const fmt = (v) => v?.toLocaleString("en-US") ?? "—";
+    const date = new Date(updated).toLocaleDateString();
+    box(49, y + 30, 1102, 98, 16, "#212439");
+    text("MetaTFT", 80, y + 73, "#c5d7ff", 30, 350);
+    text(
+      "Ranked Plat+  ·  All comps  ·  3 days  ·  " +
+        patch +
+        "  ·  " +
+        (trio ? "Exact trio" : "One copy") +
+        "  ·  " +
+        date,
+      80,
+      y + 109,
+      "#c0cbe6",
+      21,
+      1030,
+    );
+    text(fmt(n), 493, y + 73, "#ffffff", 26, 122);
+    text(avg.toFixed(2), 640, y + 73, "#ffffff", 26, 122);
+    text(((100 * top) / n).toFixed(1) + "%", 791, y + 73, "#94f2c6", 26, 185);
+    text(fmt(wins), 1006, y + 73, "#ffdd83", 26, 120);
+  }
   text(
-    "Estimated from final boards   ·   Last five placements, newest first",
+    (comp
+      ? "Estimated from final boards"
+      : trio
+        ? "Exact trios on final boards"
+        : "Final boards with at least one copy") +
+      "   ·   Last five placements, newest first",
     58,
     canvas.height - 23,
     "#beb6d6",
     20,
     1070,
   );
-  save("comp-" + comp.slug);
+  save(
+    comp
+      ? "comp-" + comp.slug
+      : (trio ? "trio-" : "item-") +
+          report.champion +
+          "-" +
+          report.gear.map((id) => id.replace(/^DA_/, "")).join("-"),
+  );
 }

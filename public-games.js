@@ -28,6 +28,22 @@ function gear(items) {
     .filter((id) => typeof id === "string" && /^[A-Za-z0-9_]{2,100}$/.test(id));
   return { items: items.length, ...(itemNames.length ? { itemNames } : {}) };
 }
+// OP.GG reuses item objects in its serialized match list. Only accept a
+// direct index into that same list, before filtering or sorting any games.
+function publicGear(items, matches) {
+  if (!Array.isArray(items)) return gear(items);
+  return gear(
+    items.map((item) => {
+      if (typeof item !== "string" || !item.startsWith("$")) return item;
+      const ref =
+        /^\$[0-9a-f]+:\d+:props:data:matches:matches:(\d+):units:(\d+):items:(\d+)$/.exec(
+          item,
+        );
+      if (!ref) return null;
+      return matches[+ref[1]]?.units?.[+ref[2]]?.items?.[+ref[3]];
+    }),
+  );
+}
 export function publicMatches(html) {
   const payload = Array.from(
     html.matchAll(
@@ -35,7 +51,8 @@ export function publicMatches(html) {
     ),
     (m) => JSON.parse(m[1])[1],
   ).join("");
-  return matchList(payload)
+  const matches = matchList(payload);
+  return matches
     .filter(
       (m) =>
         m.set === 19 &&
@@ -59,7 +76,7 @@ export function publicMatches(html) {
       units: m.units.map((u) => ({
         character_id: u.key,
         tier: u.observedStar ?? u.star,
-        ...gear(u.items),
+        ...publicGear(u.items, matches),
       })),
       traits: m.traits
         .filter((t) => t.style > 0)

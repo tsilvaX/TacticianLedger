@@ -1,4 +1,6 @@
 import { squad } from "./stats.js";
+import { catalog } from "./catalog.js";
+import { items } from "./equipment.js";
 
 const pages = ["standings", "rivals", "awards", "activity", "sessions"];
 export const awardTabs = [
@@ -23,6 +25,41 @@ export function publicHandle(p) {
   return handles[squad.indexOf(p.id)] ?? null;
 }
 const byHandle = (handle) => squad[handles.indexOf(handle)] ?? null;
+
+// Build links contain only catalog IDs and, optionally, a public alias.
+// Keep repeated items. The order of the three slots is immaterial.
+function buildKey(view, value) {
+  if (typeof value !== "string" || !value || value.length > 512) return "";
+  if (view === "Set 19 builds")
+    return catalog.comps.some((c) => c.slug === value) ? value : "";
+  if (view !== "Item stats") return "";
+  const [holder, ...gear] = value.split("|");
+  if (
+    !Object.hasOwn(catalog.champions, holder) ||
+    ![1, 3].includes(gear.length) ||
+    !gear.every((id) => Object.hasOwn(items, id))
+  )
+    return "";
+  return [holder, ...gear.sort()].join("|");
+}
+function readBuild(q, view) {
+  if (!q.has("build")) return null;
+  const key = buildKey(view, q.get("build").replaceAll(".", "|"));
+  const scope = q.has("for") ? byHandle(q.get("for")) : "squad";
+  // An expired link must not silently expand an unrelated leader.
+  if (
+    !key ||
+    !scope ||
+    q.getAll("build").length !== 1 ||
+    q.getAll("for").length > 1
+  )
+    return { key: "", scope: "squad", compare: false };
+  return {
+    key,
+    scope,
+    compare: view === "Item stats" && q.get("compare") === "1",
+  };
+}
 
 export function decodeRoute(search) {
   const q = new URLSearchParams(search);
@@ -58,17 +95,21 @@ export function decodeRoute(search) {
     profile,
     tab: tab >= 0 ? tab : 4,
     titleView,
+    build:
+      page === 2 && ["Set 19 builds", "Item stats"].includes(titleView)
+        ? readBuild(q, titleView)
+        : null,
     duel,
   };
 }
 
-// Only public roster aliases and Riot match IDs belong in a URL.
 // Never serialize locally imported boards, saved searches or custom player IDs.
 export function dashboardPath({
   page = 0,
   queue = 0,
   count = 20,
   titleView,
+  build,
   sessionId,
   duel,
   player,
@@ -79,6 +120,15 @@ export function dashboardPath({
   else if (page > 0 && pages[page]) q.set("view", pages[page]);
   if (page === 2 && awardTabs.indexOf(titleView) > 0)
     q.set("list", awardNames[awardTabs.indexOf(titleView)]);
+  if (page === 2 && build) {
+    const key = buildKey(titleView, build.key);
+    const handle = handles[squad.indexOf(build.scope)];
+    if (key && (handle || build.scope === "squad")) {
+      q.set("build", key.replaceAll("|", "."));
+      if (handle) q.set("for", handle);
+      if (titleView === "Item stats" && build.compare) q.set("compare", "1");
+    }
+  }
   if (page === 1 && duel?.length === 2 && duel.every(publicHandle))
     q.set("pair", duel.map(publicHandle).join("."));
   if (page === 0 && publicHandle(player)) {

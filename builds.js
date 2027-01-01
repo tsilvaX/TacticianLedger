@@ -1,5 +1,11 @@
-import { equipmentIndex, equipmentRows, referenceLoader } from "./equipment.js";
+import {
+  equipmentIndex,
+  equipmentRows,
+  items,
+  referenceLoader,
+} from "./equipment.js";
 import { catalog } from "./catalog.js";
+import { publicHandle } from "./routes.js";
 import { placementShape } from "./form.js";
 
 const normalize = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -77,6 +83,9 @@ export function compLibrary({
   dateLabel,
   options,
   download,
+  copyBuild,
+  canShare,
+  onRouteChange,
   gear,
   viewEquipment,
 }) {
@@ -86,6 +95,9 @@ export function compLibrary({
     query: "",
     min: 1,
     expanded: null,
+    pinned: null,
+    reference: null,
+    contains: null,
   };
   const comps = { ...defaults };
   const equipment = { ...defaults, category: "", trios: false, limit: 20 };
@@ -96,6 +108,24 @@ export function compLibrary({
       trios: false,
       limit: 20,
     });
+  const active = (view) => (view === "Item stats" ? equipment : comps);
+  function restore(view, build) {
+    for (const state of [comps, equipment]) {
+      if (state.pinned) {
+        if (state === equipment) resetEquipment();
+        else Object.assign(state, defaults);
+      }
+    }
+    if (!build) return;
+    const state = active(view);
+    if (state === equipment) {
+      resetEquipment();
+      state.trios = build.key.split("|").length === 4;
+    } else Object.assign(state, defaults);
+    state.pinned = build;
+    state.scope = build.scope;
+    state.reference = build.compare ? build.key : null;
+  }
   function teaser(players) {
     const [best] = compRows(players);
     if (!best) return "";
@@ -114,7 +144,10 @@ export function compLibrary({
       ...(showItems ? [] : [["guides", "All active guides"]]),
       ...players.map((p) => [p.id, p.id]),
     ];
-    if (!scopes.some(([key]) => key === state.scope)) state.scope = "squad";
+    if (!scopes.some(([key]) => key === state.scope)) {
+      if (state.pinned) scopes.push([state.scope, state.scope + " · No games"]);
+      else state.scope = "squad";
+    }
     return `<div class="comp-tools${showItems ? " item-tools" : ""}" data-items="${showItems}">
       <div class="match-search">${icon("search")}<input id="find" type="search" aria-label="${showItems ? "Search item stats" : "Search builds"}" maxlength="80" placeholder="${showItems ? "Champion or item" : "Champion or comp"}" value="${esc(state.query)}"></div>
       <select id="compScope" aria-label="${showItems ? "Item users" : "Comp pool"}">${options(
@@ -156,16 +189,23 @@ export function compLibrary({
     </div>`
         : `<a target="_blank" rel="noopener" href="https://tftacademy.com/tierlist/comps">TFT Academy · ${esc(catalog.version)} ${icon("external-link")}</a>`
     }</div>
-    <div id="library"></div>`;
+    <div id="buildFocus"></div><div id="library"></div>`;
   }
   const metrics = (r) =>
     `<strong>${r.n || "—"}</strong><strong>${r.n ? r.avg.toFixed(2) : "—"}</strong><strong title="${r.top} of ${r.n}">${pct(r)}</strong><strong>${r.n ? r.wins : "—"}</strong>`;
   const loadReference = referenceLoader();
+  const samples = new WeakMap();
   async function compareItem(button, row) {
     const target = button.closest(".kit-detail").nextElementSibling;
     const show = target.hidden || target.dataset.retry === "true";
     delete target.dataset.retry;
     target.hidden = !show;
+    equipment.reference = show ? row.key : null;
+    samples.delete(target);
+    if (equipment.pinned && equipment.pinned.compare !== show) {
+      equipment.pinned.compare = show;
+      onRouteChange();
+    }
     button.setAttribute("aria-expanded", show);
     button.textContent = show ? "Hide MetaTFT" : "Compare with MetaTFT";
     if (!show) return;
@@ -183,6 +223,7 @@ export function compLibrary({
         return;
       }
       const { n, avg, top, wins } = sample;
+      samples.set(target, sample);
       target.innerHTML = `<div class="comp-line reference-result">
           <span>${source}<span class="reference-notes">${notes}</span></span>${stamp}
           <strong class="${n < 100 ? "small-sample" : ""}" title="${n < 100 ? "Small sample · " : ""}${n} games">${n.toLocaleString("en-US")}</strong>
@@ -197,16 +238,25 @@ export function compLibrary({
       target.dataset.retry = "true";
     }
   }
-  function detail(row, players) {
+  function detail(row, players, state) {
     const { comp, people } = row;
     const label = comp?.name ?? row.champion + " · " + row.label;
     const link = comp?.listed
       ? `<a target="_blank" rel="noopener" href="/anvil?comp=${encodeURIComponent(comp.slug)}">${icon("anvil")}Open in Anvil</a>`
       : "<span>Archived guide</span>";
+    const share =
+      canShare() &&
+      people.every(({ player }) => publicHandle(player)) &&
+      (!state.scope.includes("#") || people.length);
+    const actions = `<div class="build-actions">
+      ${!comp && row.gear.length === 1 ? `<button class="related-kits" title="See exact trios on this champion with this item">${icon("layers")}View trios</button>` : ""}
+      ${share ? `<button class="copy-build" title="Copy link to this result using your friend’s saved history">${icon("link")}Copy link</button>` : ""}
+      ${people.length ? `<button class="comp-export" type="button" aria-label="Save ${esc(label)} stats as PNG">${icon("image-down")}Save PNG</button>` : ""}
+      ${comp ? link : '<button class="compare-unit" aria-expanded="false">Compare with MetaTFT</button>'}
+    </div>`;
     const header = comp
-      ? `<div class="comp-guide"><div class="board">${comp.units.map((id) => portrait(id)).join("")}</div>${people.length ? `<button class="comp-export" type="button" aria-label="Save ${esc(comp.name)} comp stats as PNG">${icon("image-down")}Save PNG</button>` : ""}${link}</div>`
-      : `<div class="comp-guide kit-detail"><span>${esc(label)}</span><span>${row.top} of ${row.n} top 4</span>
-      <button class="compare-unit" aria-expanded="false">Compare with MetaTFT</button></div>
+      ? `<div class="comp-guide"><div class="board">${comp.units.map((id) => portrait(id)).join("")}</div>${actions}</div>`
+      : `<div class="comp-guide kit-detail"><span>${esc(label)} <span>· ${row.top} of ${row.n} top 4</span></span>${actions}</div>
       <div class="item-reference" role="status" hidden></div>`;
     return `${header}
     ${
@@ -247,7 +297,27 @@ export function compLibrary({
     const total = root.querySelector("#compTotal");
     const kind = root.querySelector("#itemKind");
     const state = kind ? equipment : comps;
+    const focus = root.querySelector("#buildFocus");
     const index = kind ? equipmentIndex(players) : null;
+    const key = (r) => r?.key ?? r?.comp.slug;
+    function unpin() {
+      if (!state.pinned) return;
+      state.pinned = null;
+      onRouteChange();
+    }
+    function showTrios(row) {
+      unpin();
+      state.trios = true;
+      state.contains = { holder: row.holder, item: row.gear[0] };
+      min.value = "1";
+      state.min = 1;
+      kind.value = "";
+      find.value = "";
+      switches();
+      update();
+      focus.querySelector("button").focus({ preventScroll: true });
+      root.scrollIntoView({ block: "start" });
+    }
     function switches() {
       for (const button of root.querySelectorAll("[data-kit]")) {
         button.setAttribute(
@@ -258,16 +328,50 @@ export function compLibrary({
     }
     function paint() {
       const guides = state.scope === "guides";
+      const { pinned, contains } = state;
       min.disabled = guides;
       min.value = String(guides ? 1 : state.min);
-      const all = kind ? equipmentRows(index, state) : compRows(players, state);
+      if (contains) {
+        const label =
+          catalog.champions[contains.holder].name +
+          " trios with " +
+          items[contains.item][0];
+        focus.innerHTML = `<button title="Clear trio filter">${esc(label)} ${icon("x")}</button>`;
+      } else if (pinned) {
+        const range = ["queue", "count"]
+          .map((id) => document.getElementById(id).selectedOptions[0].text)
+          .join(" · ");
+        focus.innerHTML = `<button>${icon("arrow-left")}All results</button><span>${esc(range)}</span>`;
+      } else focus.replaceChildren();
+      let all = kind
+        ? equipmentRows(index, state)
+        : compRows(players, pinned ? { ...state, min: 0 } : state);
+      if (pinned) {
+        const allowed =
+          pinned.scope === "squad" ||
+          players.some((p) => p.id === pinned.scope && publicHandle(p));
+        all = allowed ? all.filter((r) => key(r) === pinned.key) : [];
+      }
       const rows = kind ? all.slice(0, state.limit) : all;
       const n = rows.reduce((total, r) => total + r.n, 0);
       total.textContent = kind
         ? `${all.length} ${all.length === 1 ? "result" : "results"} · Final boards`
         : `${rows.length} ${rows.length === 1 ? "comp" : "comps"} · ${n} estimated ${n === 1 ? "board" : "boards"}`;
-      const key = (r) => r?.key ?? r?.comp.slug;
       const expanded = state.expanded === null ? key(rows[0]) : state.expanded;
+      let empty = `No ${kind ? "items" : "comps"} match these filters.`;
+      if (pinned && !rows.length) {
+        if (!pinned.key)
+          empty = "This build link is invalid or no longer available.";
+        else {
+          const [id, ...keys] = pinned.key.split("|");
+          const label = kind
+            ? catalog.champions[id].name +
+              " · " +
+              keys.map((k) => items[k][0]).join(" + ")
+            : catalog.comps.find((c) => c.slug === id).name;
+          empty = `No matching boards for ${esc(label)} in this selection.`;
+        }
+      }
       list.innerHTML = rows.length
         ? `<div class="panel comp-table"><div class="comp-line comp-head"><span>${kind ? "Holder & items" : "Comp"}</span><span>Players</span><span>Games</span><span>Avg.</span><span>Top 4</span><span>Wins</span></div>
         ${rows
@@ -280,12 +384,20 @@ export function compLibrary({
               <span class="comp-squad">${people.length ? people.length + (people.length === 1 ? " player" : " players") : "—"}</span>
               ${metrics(r)}
             </button>
-            <div class="comp-detail" id="build-${i}" ${shown ? "" : "hidden"}>${shown ? detail(r, players) : ""}</div></div>`;
+            <div class="comp-detail" id="build-${i}" ${shown ? "" : "hidden"}>${shown ? detail(r, players, state) : ""}</div></div>`;
           })
           .join(
             "",
           )}</div>${all.length > rows.length ? `<button class="kit-more">Show more · ${rows.length} of ${all.length} ${icon("chevron-down")}</button>` : ""}`
-        : `<div class="history-empty">No ${kind ? "items" : "comps"} match these filters.<button class="comp-clear">Reset</button></div>`;
+        : `<div class="history-empty">${empty}<button class="comp-clear">Reset</button></div>`;
+      if (state.reference && state.reference === expanded) {
+        const button = list.querySelector(".compare-unit");
+        if (button)
+          compareItem(
+            button,
+            rows.find((row) => row.key === expanded),
+          );
+      }
       list.onclick = (e) => {
         if (e.target.closest(".kit-more")) {
           const first = state.limit;
@@ -297,7 +409,7 @@ export function compLibrary({
           return;
         }
         const action = e.target.closest(
-          "[data-kit-player], .compare-unit, .comp-export",
+          "[data-kit-player], .compare-unit, .comp-export, .copy-build, .related-kits",
         );
         if (action) {
           const row =
@@ -305,12 +417,27 @@ export function compLibrary({
               action.closest(".comp-entry").querySelector(".comp-summary")
                 .dataset.index
             ];
+          const reference = action
+            .closest(".comp-detail")
+            .querySelector(".item-reference");
           if (action.matches(".compare-unit")) compareItem(action, row);
-          else if (action.matches(".comp-export")) download(row);
+          else if (action.matches(".related-kits")) showTrios(row);
+          else if (action.matches(".copy-build"))
+            copyBuild(
+              {
+                key: key(row),
+                scope: state.scope.includes("#") ? state.scope : "squad",
+                compare: !!reference && !reference.hidden,
+              },
+              action,
+            );
+          else if (action.matches(".comp-export"))
+            download(row, samples.get(reference));
           else viewEquipment(+action.dataset.kitPlayer, row);
           return;
         }
         if (e.target.closest(".comp-clear")) {
+          unpin();
           if (kind) {
             resetEquipment();
             kind.value = "";
@@ -338,9 +465,11 @@ export function compLibrary({
         if (reveal) {
           button.setAttribute("aria-expanded", "true");
           if (!target.childElementCount) {
-            target.innerHTML = detail(row, players);
+            target.innerHTML = detail(row, players, state);
           }
           target.hidden = false;
+          const ref = target.querySelector(".item-reference");
+          state.reference = ref && !ref.hidden ? row.key : null;
           const newY = button.getBoundingClientRect().top;
           const y = Math.max(
             12,
@@ -357,6 +486,8 @@ export function compLibrary({
       };
     }
     function update() {
+      unpin();
+      state.reference = null;
       if (kind) {
         state.limit = 20;
         state.category = kind.value;
@@ -367,11 +498,18 @@ export function compLibrary({
       state.expanded = null;
       paint();
     }
+    focus.onclick = (e) => {
+      if (!e.target.closest("button")) return;
+      state.contains = null;
+      update();
+      find.focus({ preventScroll: true });
+    };
     if (kind) {
       kind.onchange = update;
       for (const button of root.querySelectorAll("[data-kit]"))
         button.onclick = () => {
           state.trios = button.dataset.kit === "three";
+          state.contains = null;
           switches();
           update();
         };
@@ -397,6 +535,8 @@ export function compLibrary({
     teaser,
     controls,
     mount,
+    restore,
+    selection: (view) => active(view).pinned,
     resetEquipment,
     reset: () => {
       Object.assign(comps, defaults);
