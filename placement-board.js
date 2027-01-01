@@ -1,6 +1,6 @@
 import { matchHistory } from "./stats.js";
 import { formReport, placementShape } from "./form.js";
-import { signed } from "./league.js";
+import { signed, when } from "./league.js";
 
 // Every player's queue and game limit have already been applied. Joining by
 // match ID keeps a solo game or a missing board from shifting another row.
@@ -64,6 +64,21 @@ export function boardPages(total, width, offset) {
   const start =
     Math.floor(Math.max(0, Math.min(total - 1, offset)) / size) * size;
   return { size, start, end: Math.min(total, start + size) };
+}
+
+// Rows are ranked by performance, so the first row needn't include the
+// latest game. Only compare entries in the first visible column.
+export function newestRow(rows, offset) {
+  let latest = -Infinity,
+    selected = -1;
+  rows.forEach(({ slots }, index) => {
+    const g = slots[offset];
+    if (g && (selected < 0 || when(g) > latest)) {
+      selected = index;
+      latest = when(g) ?? -Infinity;
+    }
+  });
+  return selected;
 }
 
 export function boardView({
@@ -132,13 +147,16 @@ export function boardView({
       // particular result. Anchor that selection by ID across reordering.
       cursor = userPicked ? { id: p.id, mid: g.mid } : null;
       if (selected === btn) return;
-      selected = btn;
-      for (const other of body.querySelectorAll("[data-slot]")) {
-        const same = game(other).mid === g.mid;
-        other.classList.toggle("same-match", same);
-        other.tabIndex = other === btn ? 0 : -1;
-        other.setAttribute("aria-pressed", String(other === btn));
+      if (selected) {
+        selected.tabIndex = -1;
+        selected.setAttribute("aria-pressed", "false");
       }
+      selected = btn;
+      btn.tabIndex = 0;
+      btn.setAttribute("aria-pressed", "true");
+      for (const other of body.querySelectorAll(".same-match"))
+        other.classList.remove("same-match");
+      for (const other of visible.get(g.mid)) other.classList.add("same-match");
       preview.innerHTML = `<span class="sheet-when">${icon("calendar-days")}${gameMeta(g)}</span>
        <span class="sheet-results">${m.entries
          .map(({ player, game }) => {
@@ -193,12 +211,13 @@ export function boardView({
           g.placement < m.entries[1].game.placement;
         const label = `${name(p)} · #${g.placement} · ${esc(compName(g))} · ${gameMeta(g)}${ahead ? " · Ahead of squad" : ""}`;
         slots.push(
-          `<button class="place r${g.placement}${ahead ? " ahead" : ""}" aria-label="${label}" data-row="${y}" data-slot="${i}">${g.placement}</button>`,
+          `<button class="place r${g.placement}${ahead ? " ahead" : ""}" aria-label="${label}" tabindex="-1" aria-pressed="false" data-row="${y}" data-slot="${i}">${g.placement}</button>`,
         );
       }
       return `<div class="sheet-line sheet-player"><button class="sheet-person" data-profile="${r.index}" title="Placement stats for ${esc(p.id)}">${avatar(p)}<span><b>${name(p)}</b><sub>${streak || s.n + " " + (s.n === 1 ? "game" : "games")}</sub></span></button>
      <div class="sheet-cells">${slots.join("")}</div>${summary(r)}</div>`;
     }
+    const visible = new Map();
     function paint(force = false) {
       const y = rows.findIndex((r) => r.player.id === cursor?.id);
       const x =
@@ -214,8 +233,13 @@ export function boardView({
       find('[data-page="1"]').disabled = page.end >= total;
       body.style.setProperty("--slots", page.end - offset);
       body.innerHTML = rows.map(line).join("");
-      const target =
-        cellAt(y, x) || body.querySelector(`[data-slot="${offset}"]`);
+      visible.clear();
+      for (const cell of body.querySelectorAll("[data-slot]")) {
+        const id = game(cell).mid;
+        if (!visible.has(id)) visible.set(id, []);
+        visible.get(id).push(cell);
+      }
+      const target = cellAt(y, x) || cellAt(newestRow(rows, offset), offset);
       select(target, x >= 0 || offset > 0);
       if (focused) target?.focus({ preventScroll: true });
     }

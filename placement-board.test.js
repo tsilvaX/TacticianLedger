@@ -1,10 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { placementBoard, boardPages } from "./placement-board.js";
+import { placementBoard, boardPages, newestRow } from "./placement-board.js";
 import { stats, demo, standings } from "./stats.js";
 import { windowGames, ladder } from "./league.js";
 import { dashboardPath, decodeRoute } from "./routes.js";
 import snap from "./snapshot.json" with { type: "json" };
+
+test("initial selection uses the newest finish even when a different player leads the board", () => {
+  const rows = [
+    { slots: [{ time: 15, endedAt: 17 }, null] },
+    { slots: [{ time: 12, endedAt: 20 }, { time: 10 }] },
+    { slots: [{ time: 18 }, { time: 11 }] },
+  ];
+  assert.equal(newestRow(rows, 0), 1);
+  assert.equal(newestRow(rows, 1), 2);
+  assert.equal(newestRow(rows, 2), -1);
+});
 
 test("shared columns follow match IDs even across absences, duplicate finishes and different orders", () => {
   const game = (mid, time, placement) => ({ mid, time, placement });
