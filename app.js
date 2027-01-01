@@ -1534,9 +1534,13 @@ function redrawMatches() {
   const openBoards = [...document.querySelectorAll(".game[open]")];
   const expanded = new Set(openBoards.map(boardKey));
   const reviewing = new Set(
-    openBoards.filter((el) => el.querySelector(".review-box")).map(boardKey),
+    [...document.querySelectorAll(".game .review-box")].map((box) =>
+      boardKey(box.closest(".game")),
+    ),
   );
   const active = document.activeElement;
+  const liveRecap = dialog.open && dialog.querySelector(".recap-actions");
+  const restoreRecap = liveRecap && recapState(active);
   const searchId = ["find", "awardQuery"].includes(active?.id) && active.id;
   const field =
     active?.closest(".history-tools") &&
@@ -1548,7 +1552,9 @@ function redrawMatches() {
   draw(true);
 
   const race = dialog.querySelector(".race-rule")?.dataset.race;
-  if (dialog.open && race != null) {
+  if (liveRecap) {
+    refreshRecap();
+  } else if (dialog.open && race != null) {
     openTitleRace(Number(race));
     dialog.scrollTop = scroll;
   } else if (dialog.open && openProfile) {
@@ -1588,6 +1594,7 @@ function redrawMatches() {
       if (control) reviews.toggle(control);
     }
   }
+  if (restoreRecap) restoreRecap(scroll);
   paintChecks();
 }
 async function updatePlayer(id, region) {
@@ -1916,6 +1923,59 @@ dialog.addEventListener("keydown", (e) => {
 });
 function openRound(i) {
   if (currentSession?.rounds[i]) showMatch(currentSession.rounds[i], i);
+}
+// A shared link can open from saved history while the other players are
+// still syncing. Keep the same match even if a new round changes its index.
+function refreshRecap() {
+  const { mid, entries } = modalEntries;
+  const scope =
+    page === 1
+      ? crew.filter((p) => entries.some((e) => e.player.id === p.id))
+      : crew;
+  const match = matchHistory(scope).find((m) => m.mid === mid);
+  if (!match) return;
+  const round = dialog.querySelector(".round-nav")
+    ? currentSession?.rounds.findIndex((m) => m.mid === mid)
+    : -1;
+  showMatch(match, round >= 0 ? round : null);
+}
+function recapState(active) {
+  const closed = new Set(
+    [...dialog.querySelectorAll(".game:not([open])")].map(
+      (el) => el.dataset.board,
+    ),
+  );
+  const board = active?.closest(".game")?.dataset.board;
+  const focusable = "button, a, summary";
+  const inDialog = dialog.contains(active);
+  const offset = (el) =>
+    el.getBoundingClientRect().top - dialog.getBoundingClientRect().top;
+  const anchor = inDialog && board ? offset(active) : null;
+  return (scroll) => {
+    if (!dialog.open) return;
+    for (const game of dialog.querySelectorAll(".game")) {
+      if (closed.has(game.dataset.board)) game.open = false;
+    }
+    if (inDialog) {
+      const match = [...dialog.querySelectorAll(focusable)].find(
+        (el) =>
+          el.closest(".game")?.dataset.board === board &&
+          el.tagName === active.tagName &&
+          el.className === active.className &&
+          el.href === active.href &&
+          el.ariaLabel === active.ariaLabel,
+      );
+      (match ?? dialog.querySelector('button[aria-label="Close"]'))?.focus({
+        preventScroll: true,
+      });
+      // A late squad member can sort above the board being read.
+      if (match && anchor != null) {
+        dialog.scrollTop += offset(match) - anchor;
+        return;
+      }
+    }
+    dialog.scrollTop = scroll;
+  };
 }
 function showMatch(m, round = null) {
   if (!m) return;
