@@ -5,6 +5,7 @@ import { championId } from "./titles.js";
 import { placementShape } from "./form.js";
 
 const cache = new WeakMap();
+const trioCache = new WeakMap();
 const clean = (value) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 export const items = { ...extraItems, ...dragonItems };
 
@@ -78,12 +79,27 @@ export function referenceLoader(request = fetch) {
   };
 }
 
+// Item stats and board reviews share requests, including pending lookups.
+export const loadReference = referenceLoader();
+
+function fullTrio(unit) {
+  return (
+    (unit.items == null || unit.items === 3) &&
+    Array.isArray(unit.itemNames) &&
+    unit.itemNames.length === 3 &&
+    unit.itemNames.every((k) => typeof k === "string")
+  );
+}
+
 // One observation per holder and build on each player's final board. Never
 // combine items from duplicate champions or reconstruct missing gear.
-function equipment(game) {
-  if (cache.has(game)) return cache.get(game);
+function equipment(game, triosOnly = false) {
+  if (cache.has(game) && !triosOnly) return cache.get(game);
+  if (triosOnly && trioCache.has(game)) return trioCache.get(game);
   const found = new Map();
   for (const unit of game.units) {
+    const full = fullTrio(unit);
+    if (triosOnly && !full) continue;
     const holder = championId(unit.character_id);
     if (!Object.hasOwn(catalog.champions, holder)) continue;
     const keys = (unit.itemNames ?? [])
@@ -107,21 +123,46 @@ function equipment(game) {
         text: clean(champion + " " + label),
       });
     }
-    for (const item of new Set(keys)) add([item]);
-    if (
-      unit.itemNames?.length === 3 &&
-      keys.length === 3 &&
-      (unit.items == null || unit.items === 3)
-    )
-      add(keys);
+    if (!triosOnly) for (const item of new Set(keys)) add([item]);
+    if (full && keys.length === 3) add(keys);
   }
-  cache.set(game, found);
+  (triosOnly ? trioCache : cache).set(game, found);
   return found;
 }
 
 export const wore = (game, key) => equipment(game).has(key);
 export const wearers = (game, key) =>
   key ? equipment(game).get(key)?.wearers : null;
+
+export function boardTrios(game) {
+  return [...equipment(game, true).values()];
+}
+
+// Only aggregate the handful of exact builds on this board. Preserve the
+// holder order even if the squad has played other combinations more often.
+export function reviewRows(game, players) {
+  const trios = boardTrios(game);
+  if (!trios.length) return [];
+  const keys = new Map(trios.map((row) => [row.key, new Map()]));
+  const holders = new Set(trios.map((row) => row.holder));
+  for (const p of players) {
+    for (const board of p.games) {
+      for (const u of board.units) {
+        if (!fullTrio(u)) continue;
+        const id = championId(u.character_id);
+        if (!holders.has(id)) continue;
+        const matches = keys.get([id, ...u.itemNames.slice().sort()].join("|"));
+        if (!matches) continue;
+        if (!matches.has(p)) matches.set(p, []);
+        const hits = matches.get(p);
+        if (hits.at(-1) !== board) hits.push(board);
+      }
+    }
+  }
+  return trios
+    .map(({ wearers, ...match }) => summarize(match, keys.get(match.key)))
+    .filter((row) => row.n);
+}
 
 export function equipmentIndex(players) {
   const groups = new Map();
@@ -138,19 +179,22 @@ export function equipmentIndex(players) {
       }
     }
   }
-  return [...groups.values()].map(({ hits, ...match }) => {
-    const people = [...hits]
-      .map(([player, hits]) => ({ player, hits, ...placementShape(hits) }))
-      .sort(
-        (a, b) =>
-          a.avg - b.avg || b.n - a.n || a.player.id.localeCompare(b.player.id),
-      );
-    return {
-      ...match,
-      people,
-      ...placementShape(people.flatMap((p) => p.hits)),
-    };
-  });
+  return [...groups.values()].map(({ hits, ...match }) =>
+    summarize(match, hits),
+  );
+}
+function summarize(match, hits) {
+  const people = [...hits]
+    .map(([player, hits]) => ({ player, hits, ...placementShape(hits) }))
+    .sort(
+      (a, b) =>
+        a.avg - b.avg || b.n - a.n || a.player.id.localeCompare(b.player.id),
+    );
+  return {
+    ...match,
+    people,
+    ...placementShape(people.flatMap((p) => p.hits)),
+  };
 }
 
 export function equipmentRows(

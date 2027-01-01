@@ -2726,3 +2726,254 @@ button.comparison:enabled:hover {
     padding-block: 8px;
   }
 }
+
+/* Each offer is one column. Rows follow the board's key units. */
+#compareModes button {
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 0 11px;
+}
+#compareModes button:disabled {
+  opacity: 0.5;
+}
+#shareGrid {
+  margin-left: auto;
+  flex: none;
+}
+#shareGrid:not([hidden]) + form {
+  margin-left: 0;
+}
+.grid-cell {
+  scroll-margin-top: 70px;
+}
+.grid-key,
+.grid-item,
+.grid-champ,
+.grid-stats,
+.grid-pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.grid-key {
+  justify-content: flex-start;
+  gap: 14px;
+  color: var(--sub);
+  padding: 0 14px 10px;
+  font-size: 12px;
+}
+.grid-key span:first-child {
+  color: var(--text);
+  white-space: nowrap;
+}
+.grid-key span:last-child {
+  margin-left: auto;
+}
+#holderGrid table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  text-align: center;
+}
+#holderGrid th,
+#holderGrid td {
+  padding: 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+#holderGrid th {
+  font-weight: 600;
+}
+#holderGrid thead th {
+  background: var(--head);
+  padding: 8px 5px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+#holderGrid th:first-child {
+  width: 16%;
+  text-align: left;
+  padding-left: 14px;
+}
+#holderGrid thead th:first-child {
+  font-size: 12px;
+  color: var(--sub);
+}
+.grid-item > span {
+  display: block;
+  position: relative;
+  flex: none;
+}
+.grid-item .tier {
+  position: absolute;
+  left: -2px;
+  bottom: -2px;
+  height: 15px;
+  width: 15px;
+  font-size: 10px;
+  box-shadow: 0 0 0 1px var(--head);
+}
+.grid-item img,
+.grid-item .missing,
+.grid-champ .portrait {
+  width: 32px;
+  height: 32px;
+  border-radius: 5px;
+}
+.grid-champ {
+  justify-content: flex-start;
+}
+.grid-champ .portrait img {
+  width: 100%;
+  height: 100%;
+}
+#holderGrid td {
+  border-left: 1px solid var(--line);
+}
+.grid-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  height: 78px;
+  gap: 6px 8px;
+  padding: 5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.grid-cell:hover,
+.grid-cell:focus-visible {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.grid-fit {
+  font-weight: 600;
+  color: var(--good);
+  font-size: 11px;
+}
+.grid-pair {
+  gap: 4px;
+}
+.grid-pair img,
+.grid-pair .missing {
+  width: 25px;
+  height: 25px;
+  border-radius: 4px;
+}
+.grid-stats {
+  width: 100%;
+  gap: 10px;
+  color: #c4cee1;
+}
+.grid-stats strong {
+  color: var(--text);
+  font-size: 15px;
+}
+.grid-empty {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--sub);
+  width: 100%;
+}
+.grid-cell:has(.grid-empty):not(:has(.grid-fit)) {
+  background-color: #111722;
+}
+.grid-cell:has(.grid-empty):is(:hover, :focus-visible) {
+  background-color: var(--hover);
+}
+@media (max-width: 730px) {
+  #compareModes button {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  #compareModes {
+    flex: none;
+  }
+  #offerCompare .compare-tools select {
+    flex-basis: 78px;
+  }
+  .grid-key {
+    font-size: 11px;
+    flex-wrap: wrap;
+    padding-inline: 10px;
+    gap: 4px 12px;
+  }
+  .grid-key span:last-child {
+    margin-left: 0;
+  }
+  .grid-champ,
+  .grid-item {
+    flex-direction: column;
+    gap: 4px;
+    text-align: center;
+    font-size: 11px;
+  }
+  #holderGrid th:first-child {
+    width: 19%;
+    text-align: center;
+    padding: 2px;
+  }
+  .grid-stats {
+    gap: 4px;
+    font-size: 11px;
+  }
+  .grid-cell {
+    height: 85px;
+    gap: 4px;
+  }
+  .grid-stats strong {
+    font-size: 13px;
+  }
+  .grid-pair {
+    gap: 2px;
+  }
+  .grid-pair img,
+  .grid-pair .missing {
+    width: 21px;
+    height: 21px;
+  }
+}
+@media (max-width: 565px) {
+  #holderGrid .grid-item b:not(.tier) {
+    display: none;
+  }
+  .grid-stats {
+    flex-direction: column;
+    gap: 0;
+  }
+  .grid-empty,
+  .grid-fit,
+  .grid-champ {
+    font-size: 10px;
+  }
+  .grid-cell {
+    height: 95px;
+    padding: 2px;
+    gap: 3px;
+  }
+  .grid-champ .portrait {
+    height: 27px;
+    width: 27px;
+  }
+  #holderGrid thead th {
+    padding-block: 7px;
+  }
+  .grid-key span:last-child {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  #compareModes {
+    width: 100%;
+  }
+  #compareModes button {
+    flex: 1;
+  }
+  #holderGrid .grid-fit {
+    font-size: 9px;
+  }
+}

@@ -180,7 +180,7 @@
               type="button"
               id="compareOffers"
               aria-haspopup="dialog"
-              title="Compare item trios (C)"
+              title="Compare offers (C) or see all key units (M)"
               hidden
             >
               Compare
@@ -286,11 +286,40 @@
       <div class="title">
         <h2 id="compareHeading">Compare trios</h2>
         <small id="compareComp"></small>
+        <button
+          class="icon"
+          id="shareGrid"
+          hidden
+          aria-label="Copy comparison link"
+          title="Copy comparison link"
+        ></button>
         <form method="dialog">
           <button class="icon" aria-label="Close comparison">✕</button>
         </form>
       </div>
       <div class="compare-tools">
+        <div
+          id="compareModes"
+          class="segment"
+          role="group"
+          aria-label="Comparison view"
+        >
+          <button id="offerMode" aria-pressed="true">Offers</button>
+          <button
+            id="gridMode"
+            title="Compare all key units (M)"
+            aria-pressed="false"
+          >
+            Key units
+          </button>
+          <button
+            id="singleMode"
+            aria-pressed="false"
+            title="One copy of the item on each key unit"
+          >
+            Single items
+          </button>
+        </div>
         <select id="compareUnit" aria-label="Compare trios on"></select>
         <select id="compareOrder" aria-label="Sort comparison trios"></select>
         <select id="compareMin" aria-label="Minimum comparison games"></select>
@@ -303,6 +332,7 @@
         ><span>Games</span>
       </div>
       <div id="comparisonRows"></div>
+      <div id="holderGrid" hidden></div>
       <div id="compareFoot"></div>
     </dialog>
     <dialog id="details">

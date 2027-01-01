@@ -155,6 +155,7 @@ try {
   await partner.click();
   await click("#compareOffers");
   assert(await page.isDisabled("#compareUnit"));
+  assert(await page.isDisabled("#gridMode"));
   assert.equal(await page.inputValue("#compareUnit"), "DA_Yuumi19");
   await page.keyboard.press("Escape");
   assert.equal(
@@ -355,6 +356,94 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log("Verified shared offers and retired guide warnings");
+  const opts = [
+    "DA_Artifact_Manazane",
+    "DA_Artifact_GamblersBlade",
+    "DA_Artifact_NavoriFlickerblade",
+    "DA_Artifact_Fishbones",
+  ];
+  await page.goto(
+    origin + "/anvil?comp=set-19-ionic-spazz&offers=" + opts.join(","),
+  );
+  await ready();
+  const checked = calls.length;
+  await page.keyboard.press("m");
+  await page.waitForSelector("#holderGrid .grid-cell");
+  assert.equal(
+    await page.locator("#holderGrid .grid-cell").count(),
+    4 * (await page.locator("#priorities .unit").count()),
+  );
+  const gridTarget =
+    "#holderGrid [data-holder=DA_Yuumi19][data-compare-key=DA_Artifact_Manazane]";
+  await page.selectOption("#compareMin", "50");
+  await page.selectOption("#compareOrder", "keep");
+  const expectedAvg = await page.innerText(gridTarget + " strong");
+  await click("#singleMode");
+  const [singleGames, singleSum] = seed.DA_Yuumi19.singles[opts[0]];
+  assert.equal(
+    await page.innerText(gridTarget + " strong"),
+    (singleSum / singleGames).toFixed(2),
+  );
+  assert.equal(await page.locator(".grid-pair").count(), 0);
+  assert(!(await page.isVisible("#compareOrder")));
+  assert(!(await page.isVisible("#compareAll")));
+  await click("#shareGrid");
+  const itemLink = await page.evaluate(() => navigator.clipboard.readText());
+  assert.equal(new URL(itemLink).searchParams.get("view"), "items");
+  await click("#gridMode");
+  assert.equal(await page.innerText(gridTarget + " strong"), expectedAvg);
+  assert(await page.isVisible("#compareOrder"));
+  await page.focus(gridTarget);
+  await page.keyboard.press("ArrowUp");
+  assert.equal(
+    await page.evaluate(() => document.activeElement.dataset.holder),
+    "DA_Jinx19",
+  );
+  await page.keyboard.press("ArrowDown");
+  assert(
+    await page
+      .locator(gridTarget)
+      .evaluate((n) => n === document.activeElement),
+  );
+  await click("#shareGrid");
+  const gridLink = await page.evaluate(() => navigator.clipboard.readText());
+  assert.equal(new URL(gridLink).searchParams.get("view"), "units");
+  assert.equal(calls.length, checked);
+  await page.keyboard.press("Escape");
+  await expectNoItem();
+  await page.goto(gridLink);
+  await ready();
+  assert.equal(await page.inputValue("#compareMin"), "50");
+  assert.equal(await page.inputValue("#compareOrder"), "keep");
+  assert.equal(await page.innerText(gridTarget + " strong"), expectedAvg);
+  for (const width of [320, 390, 735, 1366]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert(
+      await page
+        .locator("#offerCompare")
+        .evaluate((n) => n.scrollWidth === n.clientWidth),
+    );
+  }
+  await click(gridTarget);
+  await expectItem(opts[0]);
+  assert.equal(await page.inputValue("#holder"), "DA_Yuumi19");
+  assert.equal(
+    await page.locator("#builds .build > b").first().innerText(),
+    expectedAvg,
+  );
+  await page.goto(itemLink);
+  await ready();
+  assert.equal(
+    await page.innerText(gridTarget + " strong"),
+    (singleSum / singleGames).toFixed(2),
+  );
+  await click(gridTarget);
+  await expectItem(opts[0]);
+  assert.equal(await page.inputValue("#holder"), "DA_Yuumi19");
+  assert.deepEqual(errors, []);
+  console.log(
+    "Verified grid navigation, link filters, no extra requests, screen widths and exact trio",
+  );
 } finally {
   await browser.close();
 }

@@ -1,6 +1,7 @@
 import { setupLayout } from "./guide-layout.js";
 import {
   compareTrios,
+  holderGrid,
   guideSwaps,
   sharedOffer,
   offerPath,
@@ -35,6 +36,9 @@ const svg = (path) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
 const star = svg(
   "m12 2 3.1 6.5 7.1 1-5.1 5 1.2 7.1-6.3-3.4-6.3 3.4 1.2-7.1-5.1-5 7.1-1Z",
+);
+const linkIcon = svg(
+  "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7",
 );
 const external = svg("M14 4h6v6M20 4 9 15M10 5H4v15h15v-6");
 const tier = (t) => `<b class="tier t${t}">${t}</b>`;
@@ -467,7 +471,7 @@ function openResult(slug) {
 function renderBoard() {
   $("tiers").dataset.kind = "";
   $("headline").innerHTML =
-    `${tier(comp.tier)}<h2>${esc(comp.title)}</h2><small>${esc(comp.style)}</small><span class="guide-actions">${link(acUrl + "comps/" + comp.slug, "TFT Academy")}<button class="icon" data-share-offer aria-label="Copy comp and offers link" title="Copy comp and offers link">${svg("M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7")}</button></span>`;
+    `${tier(comp.tier)}<h2>${esc(comp.title)}</h2><small>${esc(comp.style)}</small><span class="guide-actions">${link(acUrl + "comps/" + comp.slug, "TFT Academy")}<button class="icon" data-share-offer aria-label="Copy comp and offers link" title="Copy comp and offers link">${linkIcon}</button></span>`;
   const byHex = new Map(comp.board.map((p) => [p.hex, p]));
   $("levels").innerHTML =
     (comp.levels || [])
@@ -692,11 +696,30 @@ $("swapRows").onclick = (e) => {
 };
 const compareDialog = $("offerCompare");
 let comparisonKeys = [];
-function openComparison() {
-  if (offers.length < 2 || compareDialog.open) return;
+let comparisonView = "offers";
+function openComparison(grid = false, shared = null) {
+  if (compareDialog.open || !comp || (!offers.length && !selected)) return;
   // Late unit responses may change the ranking. Keep the dialog's shortcuts
   // and click targets in their original positions while it is open.
-  comparisonKeys = rankOffers(focus).map((row) => row.key);
+  comparisonKeys = shared
+    ? [...offers]
+    : offers.length
+      ? rankOffers(focus).map((row) => row.key)
+      : [selected];
+  comparisonView = lockedUnit
+    ? "offers"
+    : shared?.singles
+      ? "items"
+      : grid || comparisonKeys.length === 1
+        ? "units"
+        : "offers";
+  $("singleMode").disabled = $("gridMode").disabled = !!lockedUnit;
+  $("gridMode").title = lockedUnit
+    ? "Remove item locks to compare different champions"
+    : "Compare all key units (M)";
+  $("singleMode").title = lockedUnit
+    ? $("gridMode").title
+    : "One copy of the item on each key unit";
   const fixed = lockedUnit || focus;
   $("compareUnit").innerHTML = options(fixed, true);
   $("compareUnit").disabled = !!lockedUnit;
@@ -708,6 +731,11 @@ function openComparison() {
     $(target).value = $(source).value;
   }
   $("compareAll").checked = $("all").checked;
+  if (shared) {
+    $("compareMin").value = shared.min;
+    $("compareOrder").value = shared.sort;
+    $("compareAll").checked = shared.all;
+  }
   $("compareLocks").textContent = locks.length
     ? "Locked · " + locks.map(shortItem).join(" + ")
     : "";
@@ -717,15 +745,163 @@ function openComparison() {
   compareDialog.showModal();
   compareDialog.scrollTop = 0;
 }
-function renderComparison() {
-  const holder = $("compareUnit").value;
-  if (holder) requestUnit(holder);
-  const settings = {
+function switchComparison(view) {
+  if (view !== "offers" && lockedUnit) return;
+  comparisonView = view;
+  renderComparison();
+}
+$("offerMode").onclick = () => switchComparison("offers");
+$("gridMode").onclick = () => switchComparison("units");
+$("singleMode").onclick = () => switchComparison("items");
+$("shareGrid").innerHTML = linkIcon;
+$("shareGrid").onclick = () => copyOffer($("shareGrid"), comparisonSettings());
+$("holderGrid").onkeydown = (e) => {
+  const move = {
+    ArrowUp: [-1, 0],
+    ArrowDown: [1, 0],
+    ArrowLeft: [0, -1],
+    ArrowRight: [0, 1],
+  }[e.key];
+  if (!move || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  const cell = e.target.closest("td");
+  if (!cell) return;
+  e.preventDefault();
+  const table = cell.closest("table");
+  table.rows[cell.parentElement.rowIndex + move[0]]?.cells[
+    cell.cellIndex + move[1]
+  ]
+    ?.querySelector("button")
+    ?.focus();
+};
+
+function comparisonSource(ids) {
+  const times = [];
+  let cached = false;
+  for (const id of new Set(ids)) {
+    const data = stats[id];
+    if (!data || data.unit !== id || data.patch !== catalog.patch) continue;
+    times.push(data.updated);
+    cached ||= !!issues[id] || Date.now() - data.updated > 86400000;
+  }
+  $("compareFoot").textContent =
+    "MetaTFT · Ranked Plat+ · 3 days · All comps" +
+    (times.length
+      ? " · " + (cached ? "Cached · " : "") + stamp(Math.min(...times))
+      : "");
+  $("compareFoot").classList.toggle("thin", cached);
+}
+
+function gridCell(
+  { key, player, fit, best, single, reason },
+  { min, singles },
+) {
+  const id = player.id;
+  const holder = itemName(key) + " on " + name(id);
+  const showFit = fit ? `<span class="grid-fit">${fit}</span>` : "";
+  const notes =
+    fit === "Guide"
+      ? "Academy guide or alternative"
+      : fit
+        ? "TFT Academy recommendation"
+        : "";
+  let label, body;
+  if (best || single) {
+    const row = single || best.row;
+    const avg = average(row).toFixed(2);
+    const pct = ((100 * row[2]) / row[0]).toFixed(1) + "%";
+    const games = count(row[0]);
+    label =
+      (single ? "One copy" : best.gear.map(itemName).join(" + ")) +
+      " · " +
+      avg +
+      " avg · " +
+      pct +
+      " top 4 · " +
+      games +
+      " games";
+    if (best?.out.length)
+      label += " · Replaces " + best.out.map(itemName).join(" + ");
+    const pair = single
+      ? ""
+      : `<span class="grid-pair">${best.gear
+          .slice(1)
+          .map((k) => img(k))
+          .join("")}</span>`;
+    body = `${pair}<span class="grid-stats"><strong>${avg}</strong><span>${pct}</span><span class="${row[0] < 100 ? "thin" : ""}">${games}</span></span>`;
+  } else {
+    label = {
+      sample: "Below " + min,
+      partners: "Special partners only",
+      data: issues[id] || "Loading…",
+      missing: singles ? "No sample" : "No trio",
+    }[reason];
+    body = `<span class="grid-empty">${reason === "missing" ? "—" : esc(label)}</span>`;
+  }
+  const description = esc([holder, notes, label].filter(Boolean).join(" · "));
+  return `<button class="grid-cell" data-compare-key="${key}" data-holder="${id}" title="${description}" aria-label="${description}">${showFit}${body}</button>`;
+}
+function renderGrid(settings) {
+  const rows = holderGrid(catalog, comp, stats, comparisonKeys, settings);
+  const grid = $("holderGrid");
+  const prev = grid.contains(document.activeElement)
+    ? document.activeElement.dataset
+    : null;
+  const measure = settings.singles ? "One copy" : "Top trio";
+  const headers = comparisonKeys
+    .map(
+      (k) =>
+        `<th scope="col" title="${esc(itemName(k))}"><span class="grid-item"><span>${img(k)}${tier(catalog.items[k].tier)}</span><b>${esc(shortItem(k))}</b></span></th>`,
+    )
+    .join("");
+  const body = rows
+    .map(
+      ({
+        player,
+        cells,
+      }) => `<tr><th scope="row"><span class="grid-champ">${portrait(player.id)}${esc(name(player.id))}</span></th>
+    ${cells.map((cell) => `<td>${gridCell(cell, settings)}</td>`).join("")}</tr>`,
+    )
+    .join("");
+  fill(
+    "holderGrid",
+    `<div class="grid-key"><span>${measure} · Avg · Top 4 · Games</span><span>— No sample</span><span>Guide = comp build or alternative · Academy = unit recommendation</span></div>
+    <table aria-label="${measure} by champion and offer"><thead><tr><th scope="col">Holder</th>${headers}</tr></thead><tbody>${body}</tbody></table>`,
+  );
+  if (prev)
+    grid
+      .querySelector(
+        `[data-holder="${prev.holder}"][data-compare-key="${prev.compareKey}"]`,
+      )
+      ?.focus({ preventScroll: true });
+  comparisonSource(rows.map((r) => r.player.id));
+}
+function comparisonSettings() {
+  return {
+    singles: comparisonView === "items",
     sort: $("compareOrder").value,
     min: +$("compareMin").value,
     all: $("compareAll").checked,
     locked: locks,
   };
+}
+function renderComparison() {
+  const holder = $("compareUnit").value;
+  const gridMode = comparisonView !== "offers";
+  const singles = comparisonView === "items";
+  $("compareHeading").textContent = singles ? "Compare items" : "Compare trios";
+  $("compareOrder").hidden = singles;
+  $("compareAll").parentElement.hidden = singles;
+  $("offerMode").setAttribute("aria-pressed", !gridMode);
+  $("gridMode").setAttribute("aria-pressed", comparisonView === "units");
+  $("singleMode").setAttribute("aria-pressed", singles);
+  $("compareUnit").hidden = gridMode;
+  $("comparisonRows").hidden = gridMode;
+  compareDialog.querySelector(".compare-head").hidden = gridMode;
+  $("holderGrid").hidden = !gridMode;
+  $("shareGrid").hidden = !gridMode;
+  const settings = comparisonSettings();
+  if (gridMode) return renderGrid(settings);
+  if (holder) requestUnit(holder);
   const ranked = rankOffers(holder);
   const rows = compareTrios(
     catalog,
@@ -749,19 +925,12 @@ function renderComparison() {
     keys
       .map((k) => `<span title="${esc(itemName(k))}">${img(k)}</span>`)
       .join("");
-  const times = [];
-  let cached = false;
   fill(
     "comparisonRows",
     rows
       .map(({ key, player, best, reason, total }) => {
         const id = player?.id || "";
         if (id && !holder) requestUnit(id);
-        const data = stats[id];
-        if (data && reason !== "data") {
-          times.push(data.updated);
-          cached ||= !!issues[id] || Date.now() - data.updated > 86400000;
-        }
         const start = `<span class="compare-offer">${tier(catalog.items[key].tier)}${icons([key])}<b>${esc(shortItem(key))}</b></span>
       <span class="compare-name">${id ? portrait(id) + esc(name(id)) : "No match"}</span>`;
         const button = `<button type="button" class="comparison" data-compare-key="${key}" data-holder="${id}" ${id ? "" : "disabled"} title="Open trios · ${esc(itemName(key))}${id ? " on " + esc(name(id)) : ""}">`;
@@ -798,16 +967,11 @@ function renderComparison() {
     $("comparisonRows")
       .querySelector(`[data-compare-key="${previous}"]`)
       ?.focus({ preventScroll: true });
-  $("compareFoot").textContent =
-    "MetaTFT · Ranked Plat+ · 3 days · All comps" +
-    (times.length
-      ? " · " + (cached ? "Cached · " : "") + stamp(Math.min(...times))
-      : "");
-  $("compareFoot").classList.toggle("thin", cached);
+  comparisonSource(rows.map((r) => r.player?.id));
 }
-$("compareOffers").onclick = openComparison;
+$("compareOffers").onclick = () => openComparison();
 compareDialog.onchange = renderComparison;
-$("comparisonRows").onclick = (e) => {
+$("holderGrid").onclick = $("comparisonRows").onclick = (e) => {
   const button = e.target.closest("button");
   if (!button || !button.dataset.holder) return;
   const key = button.dataset.compareKey;
@@ -818,7 +982,8 @@ $("comparisonRows").onclick = (e) => {
   compareDialog.close();
   resetChoice(key);
   inspected = id;
-  focus = $("compareUnit").value;
+  focus = comparisonView === "offers" ? $("compareUnit").value : id;
+  if (!offers.length) offers = [key];
   if (!focus) fromFinder = { key, id };
   update();
   $("builds").focus({ preventScroll: true });
@@ -844,7 +1009,7 @@ function renderRanking() {
   const picked = offers.length > 0;
   const all = rankOffers(focus);
   const top = picked ? all : all.filter((x) => x.fit).slice(0, 4);
-  $("compareOffers").hidden = offers.length < 2;
+  $("compareOffers").hidden = !offers.length && !selected;
   if (compareDialog.open) renderComparison();
   // Ranking and comparing items never imposes an item on the trio list.
   const chosen = selected ? all.find((x) => x.key === selected) : null;
@@ -1124,23 +1289,29 @@ $("guide-notice").querySelector("button").onclick = () => {
   incoming = null;
   rememberComp();
 };
-async function copyOffer(button) {
-  const url = new URL(offerPath(comp, kind, offers, focus), location.origin);
+const copyTimers = new WeakMap();
+async function copyOffer(button, grid = null) {
+  const url = new URL(
+    offerPath(comp, kind, grid ? comparisonKeys : offers, focus, grid),
+    location.origin,
+  );
   try {
     await navigator.clipboard.writeText(url.href);
-    button.disabled = true;
-    const old = button.innerHTML;
+    clearTimeout(copyTimers.get(button));
     button.innerHTML = svg("m5 12 5 5L20 7");
-    setTimeout(() => {
-      button.innerHTML = old;
-      button.disabled = false;
-    }, 1700);
+    copyTimers.set(
+      button,
+      setTimeout(() => {
+        button.innerHTML = linkIcon;
+      }, 1200),
+    );
   } catch {
     prompt("Copy comp and offers link", url.href);
   }
 }
 function choose(slug, scroll = false, match = null) {
   clearLocks();
+  let sharedGrid;
   const requested = catalog.comps.find((c) => c.slug === slug);
   comp = requested || ranked()[0];
   pendingSlug = requested ? "" : slug;
@@ -1155,6 +1326,7 @@ function choose(slug, scroll = false, match = null) {
         kind = input.kind;
         offers = input.offers;
         focus = input.focus;
+        sharedGrid = input.grid;
       } else
         guideNotice(
           "These shared options are unavailable. Showing the comp without filters.",
@@ -1176,6 +1348,7 @@ function choose(slug, scroll = false, match = null) {
   renderBoard();
   loadCore();
   update();
+  if (sharedGrid) openComparison(true, sharedGrid);
 }
 $("pins").innerHTML = star;
 $("pins").onclick = () => {
@@ -1301,6 +1474,20 @@ document.addEventListener("keydown", (e) => {
       !e.ctrlKey &&
       !e.metaKey &&
       !e.altKey &&
+      !e.target.matches("input,select") &&
+      !e.repeat &&
+      e.key.toLowerCase() === "m"
+    ) {
+      e.preventDefault();
+      switchComparison(comparisonView === "units" ? "offers" : "units");
+      $(comparisonView === "units" ? "gridMode" : "offerMode").focus();
+      return;
+    }
+    if (comparisonView !== "offers") return;
+    if (
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
       !e.target.matches("select,input") &&
       /^[1-4]$/.test(e.key)
     ) {
@@ -1339,9 +1526,13 @@ document.addEventListener("keydown", (e) => {
     openSwaps();
     return;
   }
-  if (e.key.toLowerCase() === "c" && offers.length >= 2) {
+  if (
+    ["c", "m"].includes(e.key.toLowerCase()) &&
+    (offers.length || selected) &&
+    !e.repeat
+  ) {
     e.preventDefault();
-    openComparison();
+    openComparison(e.key.toLowerCase() === "m");
     return;
   }
   if (e.key === "/") {
@@ -1434,7 +1625,8 @@ function sourceNotes() {
     <p>Last three days on the matching patch. Results cover the champion across all comps. The offer table uses games with one copy of the item. Trio rows use exact three-item builds. Placement reflects the whole game and can depend on when items were acquired.</p>
     <p>By default the other slots are craftable items. “All partners” includes special items. “Fewest swaps” keeps as many guide items as possible. Replacements compare with the final board. Small samples are marked in amber.</p>
     ${ids.map((id) => `<div class="dataRow"><b>${esc(name(id))}</b><span>${stats[id] ? stamp(stats[id].updated) : "—"}</span><span class="thin">${esc(issues[id] ? (stats[id] ? "Cached" : issues[id]) : "")}</span></div>`).join("")}
-    <p>Checks every five minutes while visible. Press / to search, Enter to select, 1–4 to inspect a row, C to compare offers, S to compare guide swaps, or Esc to clear. The offer comparison shows the first published trio for each offer under its filters. Opening a row applies those filters. Drag a divider to resize. Double-click it or press Enter to restore its default height.</p>`;
+    <p>Press C to compare offers or M to compare key units. Each shows the first published trio under the current filters. Single items shows results with one copy on that champion across all builds. Select a cell to open matching trios.</p>
+    <p>Checks every five minutes while visible. Press / to search, Enter to select, 1–4 to inspect a row, S to compare guide swaps, or Esc to clear. Drag a divider to resize. Double-click it or press Enter to restore its default height.</p>`;
 }
 $("status").onclick = () => {
   if (!comp) return;
@@ -1552,10 +1744,20 @@ function acceptCatalog(data) {
     catalog.tierDates = data.tierDates;
     return;
   }
-  if (compareDialog.open) compareDialog.close();
-  if (swapDialog.open) swapDialog.close();
   const prev = catalog;
   const changed = prev?.patch !== data.patch;
+  // A newer timestamp on an unrelated guide must not dismiss a shared grid.
+  const keepGrid =
+    compareDialog.open &&
+    comparisonView !== "offers" &&
+    !changed &&
+    !pendingSlug &&
+    data.comps.some((c) => c.slug === wanted) &&
+    comparisonKeys.every(
+      (k) => data.items[k]?.type === kind && data.items[k].tier,
+    );
+  if (compareDialog.open && !keepGrid) compareDialog.close();
+  if (swapDialog.open) swapDialog.close();
   catalog = data;
   $("initial").hidden = true;
   document.querySelector("main").hidden = false;
@@ -1581,6 +1783,10 @@ function acceptCatalog(data) {
   else {
     comp = catalog.comps.find((c) => c.slug === wanted);
     offers = offers.filter((k) => specials().includes(k));
+    if (keepGrid) {
+      $("compareComp").textContent = comp.title + " · " + catalog.patch;
+      $("compareUnit").innerHTML = options($("compareUnit").value, true);
+    }
     if (!boards().some((p) => p.id === focus)) focus = "";
     if (!boards().some((p) => p.id === inspected)) inspected = "";
     if (

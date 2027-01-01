@@ -607,6 +607,60 @@ try {
   console.log(
     "Comp and item links, comparison state, exact related trios and item PNG passed",
   );
+  const previousLookups = unitRequests;
+  await open(local + "?match=NA1_5708316419");
+  const review = q.locator('dialog .review-toggle[data-owner="Thorns#ESP"]');
+  await review.waitFor();
+  assert.equal(unitRequests, previousLookups);
+  await q.route(
+    "**/api/guide?unit=DA_Jinx19",
+    (route) => route.fulfill({ status: 503 }),
+    { times: 1 },
+  );
+  await review.click();
+  const jinx = q.locator('dialog .review-kit:has-text("Jinx")');
+  await jinx.locator(".review-ref button").waitFor();
+  await q.waitForSelector("dialog .review-date");
+  assert.equal(await q.locator("dialog .review-kit").count(), 2);
+  assert.match(await jinx.innerText(), /Squad/);
+  await jinx.locator(".review-ref button").click();
+  await jinx.locator(".review-date").waitFor();
+  const href = await jinx.locator("a.review-title").getAttribute("href");
+  const buildKey = new URL(href, local).searchParams
+    .get("build")
+    .replaceAll(".", "|");
+  const [reviewHolder, ...reviewGear] = buildKey.split("|");
+  assert.equal(reviewHolder, "DA_Jinx19");
+  const trio = guide[reviewHolder].trios.find(
+    ([ids]) => [...ids].sort().join("|") === reviewGear.join("|"),
+  );
+  assert.equal(
+    await jinx.locator(".review-ref b").first().innerText(),
+    trio[1].toLocaleString("en-US"),
+  );
+  assert.equal(unitRequests, previousLookups + 2);
+  await review.click();
+  assert.equal(await q.locator("dialog .review-box").count(), 0);
+  await review.click();
+  await q.waitForFunction(
+    () => document.querySelectorAll("dialog .review-date").length === 2,
+  );
+  assert.equal(unitRequests, previousLookups + 2);
+  assert(
+    await q
+      .locator("dialog .review-box")
+      .evaluate((n) => n.scrollWidth <= n.clientWidth),
+  );
+  await open(new URL(href, local).href);
+  await q.waitForSelector(".reference-result");
+  assert.equal(
+    await q.locator(".comp-entry").getAttribute("data-slug"),
+    buildKey,
+  );
+  assert.deepEqual(errors, []);
+  console.log(
+    "Board review, partial failure, retry, cache and exact Item stats link passed",
+  );
 } finally {
   await b.close();
 }

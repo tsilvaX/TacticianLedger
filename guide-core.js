@@ -170,6 +170,25 @@ export function guideSwaps(
   return rows;
 }
 
+// Unit responses are replaced on refresh. Index each one lazily so a
+// multi-holder comparison does not scan every trio once per offered item.
+const offeredTrios = new WeakMap();
+function matchingTrios(trios, key) {
+  if (!key) return trios;
+  let index = offeredTrios.get(trios);
+  if (!index) {
+    index = new Map();
+    for (const trio of trios) {
+      for (const id of new Set(trio[0])) {
+        if (!index.has(id)) index.set(id, []);
+        index.get(id).push(trio);
+      }
+    }
+    offeredTrios.set(trios, index);
+  }
+  return index.get(key) ?? [];
+}
+
 export function builds(
   catalog,
   stats,
@@ -180,13 +199,8 @@ export function builds(
   if (!stats || stats.unit !== player.id || stats.patch !== catalog.patch)
     return [];
   const options = [];
-  for (const [gear, n, sum, top] of stats.trios) {
-    if (
-      n < min ||
-      (key && !gear.includes(key)) ||
-      !gear.every((id) => catalog.items[id])
-    )
-      continue;
+  for (const [gear, n, sum, top] of matchingTrios(stats.trios, key)) {
+    if (n < min || !gear.every((id) => catalog.items[id])) continue;
     const others = removedItems(gear, key ? [key] : []);
     if (locked.length && removedItems(locked, others).length) continue;
     if (!all && !others.every((id) => catalog.items[id].type === "craftables"))
@@ -259,13 +273,49 @@ export function compareTrios(
   });
 }
 
-// A share link describes the choices in the anvil. It never chooses the
-// winning item, changes game sample filters, or attaches browser preferences.
-export function offerPath(comp, kind, offers, focus) {
+// Keep the grid in the same order as Key units. Show the source's single
+// item and exact trio samples in separate views. Neither fills gaps in the other.
+export function holderGrid(catalog, comp, stats, keys, settings = {}) {
+  if (!keys.length || settings.locked?.length) return [];
+  const offers = keys.map((key) => ({ key }));
+  return coreUnits(catalog, comp).map((player) => {
+    const data = stats[player.id];
+    function single(key) {
+      const cell = { key, player };
+      if (data?.unit !== player.id || data.patch !== catalog.patch)
+        return { ...cell, reason: "data" };
+      const sample = data.singles[key];
+      if (!sample) return { ...cell, reason: "missing" };
+      if (sample[0] < (settings.min ?? 100))
+        return { ...cell, reason: "sample" };
+      return { ...cell, single: sample };
+    }
+    const results = settings.singles
+      ? keys.map(single)
+      : compareTrios(catalog, comp, stats, offers, player.id, settings);
+    return {
+      player,
+      cells: results.map((cell) => ({
+        ...cell,
+        fit: academyFit(catalog, comp, player, cell.key),
+      })),
+    };
+  });
+}
+
+// A normal share link describes only the choices in the anvil. A grid link
+// also carries the comparison filters, isolated from the main trio panel.
+export function offerPath(comp, kind, offers, focus, grid = null) {
   const q = new URLSearchParams({ comp: comp.slug });
   if (kind === "radiants") q.set("mode", kind);
   if (offers.length) q.set("offers", offers.join(","));
   if (focus) q.set("holder", focus);
+  if (grid && offers.length) {
+    q.set("view", grid.singles ? "items" : "units");
+    if (["keep", "games"].includes(grid.sort)) q.set("sort", grid.sort);
+    if ([1, 50, 500].includes(grid.min)) q.set("min", String(grid.min));
+    if (grid.all) q.set("partners", "all");
+  }
   return "/anvil?" + q;
 }
 export function sharedOffer(catalog, comp, search) {
@@ -287,5 +337,14 @@ export function sharedOffer(catalog, comp, search) {
     )
   )
     return null;
-  return { kind, offers, focus };
+  const result = { kind, offers, focus };
+  if (offers.length && ["units", "items"].includes(q.get("view"))) {
+    result.grid = {
+      ...(q.get("view") === "items" ? { singles: true } : {}),
+      sort: ["games", "keep"].includes(q.get("sort")) ? q.get("sort") : "avg",
+      min: [1, 50, 500].find((n) => String(n) === q.get("min")) ?? 100,
+      all: q.get("partners") === "all",
+    };
+  }
+  return result;
 }

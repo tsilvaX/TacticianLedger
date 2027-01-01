@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { itemTypes } from "./item-groups.js";
 import {
+  boardTrios,
+  reviewRows,
   items,
   equipmentIndex,
   equipmentRows,
@@ -84,6 +86,52 @@ const b = {
   ],
 };
 const rows = equipmentIndex([a, b]);
+test("board review counts a duplicated build once and ignores incomplete records", () => {
+  const game = {
+    ...a.games[0],
+    units: [...a.games[0].units, ...b.games[0].units],
+  };
+  const malformed = {
+    ...game,
+    units: [
+      { ...game.units[0], items: 4 },
+      equip(jinx, [guinsoo], guinsoo, blade),
+    ],
+  };
+  const [result] = reviewRows(game, [
+    { ...a, games: [game, malformed, ...a.games.slice(1)] },
+    b,
+  ]);
+  assert.equal(boardTrios(game).length, 1);
+  assert.equal(boardTrios(malformed).length, 0);
+  assert.deepEqual(result.gear, [blade, guinsoo, guinsoo]);
+  assert.deepEqual([result.n, result.wins, result.avg], [2, 1, 2.5]);
+  for (const other of a.games.slice(1))
+    assert.deepEqual(reviewRows(other, [a, b]), []);
+});
+
+test("every reviewed trio matches the full squad Item stats totals in board order", () => {
+  const players = Object.entries(snap.players).map(([id, games]) => ({
+    id,
+    games,
+  }));
+  const index = new Map(
+    equipmentIndex(players)
+      .filter((r) => r.gear.length === 3)
+      .map((r) => [r.key, r]),
+  );
+  let reviewed = 0;
+  for (const game of players.flatMap((p) => p.games)) {
+    const expected = boardTrios(game).map((r) => index.get(r.key));
+    const actual = reviewRows(game, players);
+    assert.deepEqual(actual, expected, game.mid);
+    reviewed += actual.length;
+  }
+  assert.equal(
+    reviewed,
+    [...index.values()].reduce((sum, r) => sum + r.n, 0),
+  );
+});
 test("one observation per holder on a board, including two players in the same lobby", () => {
   const [r] = equipmentRows(rows, { query: "jinx Guinsoo’s" });
   assert.deepEqual([r.n, r.top, r.wins, r.avg], [3, 2, 1, 13 / 3]);

@@ -12,6 +12,7 @@ import {
   artifactMatches,
   builds,
   compareTrios,
+  holderGrid,
   guideSwaps,
   coreUnits,
   lineup,
@@ -402,4 +403,107 @@ test("links share comp offers without preselecting an item or accepting mismatch
   ]) {
     assert.equal(parse("comp=set-19-test&" + bad), null);
   }
+});
+
+test("holder grid keeps recommendations separate from evidence on the correct patch", () => {
+  const keys = [key, "blade"];
+  const data = {
+    [id]: stats,
+    other: { ...stats, unit: "other", patch: "19.1" },
+  };
+  const [first, second] = holderGrid(fixture, comp, data, keys);
+  assert.deepEqual(
+    first.cells.map((c) => c.key),
+    keys,
+  );
+  assert.equal(first.cells[0].fit, "Academy");
+  assert.deepEqual(first.cells[0].best.gear, [key, "jg", "staff"]);
+  assert.equal(second.cells[1].fit, "Guide");
+  assert.equal(second.cells[1].reason, "data");
+  assert.equal(first.cells[1].reason, "missing");
+  assert.deepEqual(
+    holderGrid(fixture, comp, data, keys, { locked: ["buff"] }),
+    [],
+  );
+  assert.deepEqual(
+    holderGrid(fixture, comp, data, keys, { sort: "keep" })[0].cells[0].best
+      .out,
+    ["buff"],
+  );
+});
+test("single item view never substitutes trio placement, guesses missing samples or joins patches", () => {
+  const data = {
+    [id]: stats,
+    other: { ...stats, unit: "other", patch: "19.1" },
+  };
+  const keys = [key, "fish", "blade"];
+  const [first, second] = holderGrid(fixture, comp, data, keys, {
+    singles: true,
+    min: 150,
+  });
+  assert.deepEqual(first.cells[0].single, stats.singles[key]);
+  assert.equal(first.cells[0].best, undefined);
+  assert.equal(first.cells[1].reason, "sample");
+  assert.equal(first.cells[2].reason, "missing");
+  assert(second.cells.every((cell) => cell.reason === "data"));
+  const guide = { ...comp, slug: "test" };
+  const settings = { singles: true, min: 50, sort: "avg", all: false };
+  const path = offerPath(guide, "ornns", [key], "", settings);
+  assert.deepEqual(
+    sharedOffer(fixture, guide, path.split("?")[1]).grid,
+    settings,
+  );
+});
+test("each key unit's grid cell opens the first exact published result under the same filters", () => {
+  const choices = [
+    "DA_Artifact_Manazane",
+    "DA_Artifact_GamblersBlade",
+    "DA_Artifact_NavoriFlickerblade",
+    "DA_Artifact_Fishbones",
+  ];
+  for (const guide of catalog.comps) {
+    for (const opts of [
+      {},
+      { min: 1, sort: "games", all: true },
+      { min: 500, sort: "keep" },
+    ]) {
+      const grid = holderGrid(catalog, guide, saved, choices, opts);
+      assert.deepEqual(
+        grid.map((r) => r.player.id),
+        coreUnits(catalog, guide).map((p) => p.id),
+      );
+      for (const { player, cells } of grid) {
+        for (const cell of cells) {
+          const results = builds(
+            catalog,
+            saved[player.id],
+            player,
+            cell.key,
+            opts,
+          );
+          assert.deepEqual(cell.best, results[0]);
+          assert.equal(cell.total ?? 0, results.length);
+          if (cell.best) assert.equal(cell.best.gear[0], cell.key);
+        }
+      }
+    }
+  }
+});
+test("comparison links restore only supported settings and cannot open without valid offers", () => {
+  const guide = { ...comp, slug: "test" };
+  const grid = { min: 50, sort: "keep", all: true };
+  const path = offerPath(guide, "ornns", [key, "fish"], "", grid);
+  assert.deepEqual(sharedOffer(fixture, guide, path.split("?")[1]).grid, grid);
+  assert.equal(
+    sharedOffer(fixture, guide, "comp=test&view=units").grid,
+    undefined,
+  );
+  assert.deepEqual(
+    sharedOffer(
+      fixture,
+      guide,
+      "comp=test&view=units&offers=fish&sort=no&partners=unknown&min=0",
+    ).grid,
+    { min: 100, sort: "avg", all: false },
+  );
 });

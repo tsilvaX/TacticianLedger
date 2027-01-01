@@ -6,6 +6,7 @@ import {
   dashboardPath,
 } from "./routes.js";
 import { compLibrary } from "./builds.js";
+import { reviewUI } from "./review.js";
 import { items, wearers } from "./equipment.js";
 import { formViews } from "./form.js";
 import { filters, bookmarks, historyControls, matchFilter } from "./history.js";
@@ -327,6 +328,15 @@ const builds = compLibrary({
   options,
 });
 builds.restore(titleView, initialRoute.build);
+const reviews = reviewUI({
+  esc,
+  icon,
+  gear,
+  portrait,
+  dateLabel,
+  getCrew: () => crew,
+  isDemo: () => sample,
+});
 const views = makeViews({ esc, avatar, icon, name, dateLabel, chip, compName });
 const sessionUI = sessionViews({
   avatar,
@@ -1106,7 +1116,7 @@ function gameDetails(player, g, inline = false) {
   return `<details class="game" data-board="${esc([inline, player.id, g.mid].join("/"))}">
     <summary>${chip(g.placement)}<span>${inline ? name(player) : comp}<sub>${inline ? comp : gameMeta(g)} ${delta != null ? `<span class="${delta >= 0 ? "up" : "down"}">${signed(delta)} LP</span>` : ""}</sub></span>${icon("chevron-down")}<span class="mini-board">${mini}</span></summary>
     <div class="board">${units}</div>${change}
-    <div class="caption"><span>${info}</span>${inline ? "" : historyUI.mark(g.mid, savedGames())}${inline && players.includes(player) ? `<button onclick="profile(${players.indexOf(player)},3)">History ${icon("arrow-up-right")}</button>` : g.comp ? guide(g.comp) : ""}</div>
+    <div class="caption"><span>${info}</span>${reviews.button(player, g)}${inline ? "" : historyUI.mark(g.mid, savedGames())}${inline && players.includes(player) ? `<button onclick="profile(${players.indexOf(player)},3)">History ${icon("arrow-up-right")}</button>` : g.comp ? guide(g.comp) : ""}</div>
   </details>`;
 }
 
@@ -1519,8 +1529,12 @@ function redrawMatches() {
   storeRoster(roster);
   if (sample) return paintChecks();
   const scroll = dialog.scrollTop;
-  const expanded = new Set(
-    [...document.querySelectorAll(".game[open]")].map((el) => el.dataset.board),
+  // An open recap can show the same board as the history behind it.
+  const boardKey = (el) => `${dialog.contains(el)}:${el.dataset.board}`;
+  const openBoards = [...document.querySelectorAll(".game[open]")];
+  const expanded = new Set(openBoards.map(boardKey));
+  const reviewing = new Set(
+    openBoards.filter((el) => el.querySelector(".review-box")).map(boardKey),
   );
   const active = document.activeElement;
   const searchId = ["find", "awardQuery"].includes(active?.id) && active.id;
@@ -1566,8 +1580,14 @@ function redrawMatches() {
     target?.focus({ preventScroll: true });
     if (caret) target?.setSelectionRange(...caret);
   }
-  for (const el of document.querySelectorAll(".game"))
-    if (expanded.has(el.dataset.board)) el.open = true;
+  for (const el of document.querySelectorAll(".game")) {
+    const key = boardKey(el);
+    if (expanded.has(key)) el.open = true;
+    if (reviewing.has(key) && !el.querySelector(".review-box")) {
+      const control = el.querySelector(".review-toggle");
+      if (control) reviews.toggle(control);
+    }
+  }
   paintChecks();
 }
 async function updatePlayer(id, region) {
@@ -1916,6 +1936,7 @@ function showMatch(m, round = null) {
   for (const detail of dialog.querySelectorAll(".game")) detail.open = true;
 }
 Object.assign(window, {
+  toggleTrios: reviews.toggle,
   openReceipt: (i) => showMatch(matches()[i]),
   copyGameLink,
   copyProfile,

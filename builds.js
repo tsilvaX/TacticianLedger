@@ -2,7 +2,7 @@ import {
   equipmentIndex,
   equipmentRows,
   items,
-  referenceLoader,
+  loadReference,
 } from "./equipment.js";
 import { catalog } from "./catalog.js";
 import { publicHandle } from "./routes.js";
@@ -193,7 +193,6 @@ export function compLibrary({
   }
   const metrics = (r) =>
     `<strong>${r.n || "—"}</strong><strong>${r.n ? r.avg.toFixed(2) : "—"}</strong><strong title="${r.top} of ${r.n}">${pct(r)}</strong><strong>${r.n ? r.wins : "—"}</strong>`;
-  const loadReference = referenceLoader();
   const samples = new WeakMap();
   async function compareItem(button, row) {
     const target = button.closest(".kit-detail").nextElementSibling;

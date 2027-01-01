@@ -22,6 +22,7 @@ export const files = {
   "/form.js": "form.js",
   "/builds.js": "builds.js",
   "/equipment.js": "equipment.js",
+  "/review.js": "review.js",
   "/builds.css": "builds.css",
   "/form.css": "form.css",
   "/history.js": "history.js",
