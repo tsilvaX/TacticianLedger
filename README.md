@@ -66,7 +66,9 @@ Open **Compare comps** on the leaderboard or **Awards → Comp stats**. Each rec
 
 Search Awards by title, rule or holder. Standings on an exclusive title shows the contenders, score, tie resolution and qualifying games for the selected window. Open a player's game count to inspect those boards. Missing gold readings in bottom-four games disqualify that player from the gold title for that window.
 
-Activity reconstructs title changes and streaks by replaying up to 70 matches per player, grouping shared matches before scoring the rolling last 20. The feed covers the latest 48 lobbies and podium history the last 30. LP history uses observed rank boundaries. The next ranked game's starting LP can supply a missing end reading. Missing changes stay blank and normal games are excluded. Public history can have gaps.
+Activity reconstructs title changes and streaks by replaying up to 70 matches per player, grouping shared matches before scoring the rolling last 20. The feed covers the latest 48 lobbies and podium history the last 30.
+
+LP history uses observed ranks. A public profile can lag behind a result or already include a later game. When a saved profile reading is missing or conflicts with the next recorded ranked start, the tracker prefers that next start if the change agrees with the placement. Expanded matches mark this inference and show both ranks. Normal games are excluded. A missing ranked reading breaks the chain. Changes that contradict the result stay blank. Public match histories can have gaps.
 
 Select or drag across LP history to inspect a ranked match. Arrow keys step through games, Home and End jump to the first and last, and Enter opens the recap. Select a player in the legend to hide or show them. Peak, Best and Worst jump to the highest observed rank, largest measured gain and largest measured loss among visible players. The change in the legend compares each player's first and last readings. The fraction counts games with both readings out of all ranked games in the selected period. Dashed segments indicate gaps.
 

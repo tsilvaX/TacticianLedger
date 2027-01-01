@@ -1,6 +1,35 @@
 #receipts {
   scroll-margin-top: 18px;
 }
+.rank-change {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  font: 600 12px DM;
+  color: #d5caed;
+  font-variant-numeric: tabular-nums;
+  margin-top: 12px;
+}
+.rank-change svg {
+  width: 14px;
+  height: 14px;
+}
+.rank-change small {
+  color: var(--muted);
+  font: 500 11px DM;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+@media (max-width: 500px) {
+  .rank-change {
+    font-size: 11px;
+  }
+  .rank-change small {
+    flex-basis: 100%;
+  }
+}
 #receipts > article {
   margin-bottom: 12px;
   flex-wrap: wrap;

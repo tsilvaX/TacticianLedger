@@ -375,6 +375,13 @@ function analyzed(game) {
 function insights() {
   return (insight ??= social(players));
 }
+function rankReadings(p) {
+  const rows = ladder(p);
+  return {
+    lp: new Map(rows.map((r) => [r.game.mid, r.delta])),
+    readings: new Map(rows.map((r) => [r.game.mid, r])),
+  };
+}
 function scoreRange() {
   const selected = pendingPair ?? [players?.[a]?.id, players?.[b]?.id];
   players = crew
@@ -383,7 +390,7 @@ function scoreRange() {
         ...p,
         index,
         games: windowGames(p.games, queue, count).map(analyzed),
-        lp: new Map(ladder(p).map((r) => [r.game.mid, r.delta])),
+        ...rankReadings(p),
       }),
     )
     .filter((p) => p.n)
@@ -1055,6 +1062,11 @@ function gear(u) {
 }
 function gameDetails(player, g, inline = false) {
   const delta = player.lp?.get(g.mid);
+  const rank = player.readings?.get(g.mid);
+  const change =
+    delta != null && rank?.before?.label && rank.after?.label
+      ? `<div class="rank-change"><span>${esc(rank.before.label)}</span>${icon("arrow-right")}<span>${esc(rank.after.label)}</span>${rank.inferred ? "<small>From next ranked start</small>" : ""}</div>`
+      : "";
   const targets = !inline && wearers(g, profileHistory.focus?.gear);
   const mini = g.units
     .map((u) => portrait(championId(u.character_id), u.tier))
@@ -1077,7 +1089,7 @@ function gameDetails(player, g, inline = false) {
   const comp = esc(compName(g));
   return `<details class="game" data-board="${esc([inline, player.id, g.mid].join("/"))}">
     <summary>${chip(g.placement)}<span>${inline ? name(player) : comp}<sub>${inline ? comp : gameMeta(g)} ${delta != null ? `<span class="${delta >= 0 ? "up" : "down"}">${signed(delta)} LP</span>` : ""}</sub></span>${icon("chevron-down")}<span class="mini-board">${mini}</span></summary>
-    <div class="board">${units}</div>
+    <div class="board">${units}</div>${change}
     <div class="caption"><span>${info}</span>${inline ? "" : historyUI.mark(g.mid, savedGames())}${inline && players.includes(player) ? `<button onclick="profile(${players.indexOf(player)},3)">History ${icon("arrow-up-right")}</button>` : g.comp ? guide(g.comp) : ""}</div>
   </details>`;
 }
@@ -1867,8 +1879,7 @@ function showMatch(m, round = null) {
   if (!m) return;
   const entries = m.entries.map(({ player, game }) => {
     const p = crew.find((x) => x.id === player.id);
-    const detail = stats({ ...p, games: [game] });
-    detail.lp = new Map(ladder(p).map((r) => [r.game.mid, r.delta]));
+    const detail = stats({ ...p, ...rankReadings(p), games: [game] });
     return { player: detail, game: detail.games[0] };
   });
   modal(

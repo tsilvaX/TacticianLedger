@@ -41,15 +41,24 @@ export function ladder(p) {
     .reverse();
   return ranked.map((game, i) => {
     const before = game.before;
-    const after =
-      p.after?.[game.mid] ??
-      (game.mid === p.ratingMid ? p.rating : null) ??
-      ranked[i + 1]?.before;
+    // A profile snapshot can still show the previous result, or already
+    // include the following game. The next ranked start is match-specific.
+    const next = ranked[i + 1]?.before;
+    const snapshot =
+      (game.mid === p.ratingMid ? p.rating : null) ?? p.after?.[game.mid];
+    const plausible = (reading) =>
+      Number.isFinite(reading?.score) &&
+      (!Number.isFinite(before?.score) ||
+        (game.placement <= 4
+          ? reading.score > before.score
+          : reading.score <= before.score));
+    const inferred = plausible(next) && next.score !== snapshot?.score;
+    const after = inferred ? next : plausible(snapshot) ? snapshot : null;
     const delta =
       Number.isFinite(after?.score) && Number.isFinite(before?.score)
         ? after.score - before.score
         : null;
-    return { game, before, after, delta };
+    return { game, before, after, delta, inferred };
   });
 }
 

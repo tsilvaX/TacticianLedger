@@ -91,6 +91,55 @@ test("shared archive keeps newer rank, match-bound readings and named items", ()
   );
 });
 
+test("adjacent starts correct stale public ratings without combining two games or counting a normal", () => {
+  const p = run("A", [2, 7, 6, 4, 1]);
+  p.games[3].queue = 1090;
+  p.games[3].before = rating(40);
+  [2116, 2151, 2172, 40, 2121].forEach(
+    (s, i) => (p.games[i].before = rating(s)),
+  );
+  p.rating = rating(2152);
+  p.ratingMid = p.games[0].mid;
+  p.after = {
+    [p.games[4].mid]: rating(2121),
+    [p.games[2].mid]: rating(2116),
+    [p.games[1].mid]: rating(2116),
+  };
+  const rows = ladder(p);
+  assert.deepEqual(
+    rows.map((r) => r.delta),
+    [51, -21, -35, 36],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.inferred),
+    [true, true, false, false],
+  );
+  assert.equal(lpToday(p, now), 31);
+  assert.equal(lpHistory([p], 0, new Set(), now).gain.delta, 51);
+  assert.ok(
+    chronicle([p]).events.some((e) => e.text === "won the lobby · +51 LP"),
+  );
+  assert.equal(p.after[p.games[4].mid].score, 2121);
+});
+
+test("contradictory profile results stay unmeasured and division protection can still report zero", () => {
+  const p = run("A", [1, 2, 8]);
+  p.games[0].before = rating(2100);
+  p.games[1].before = rating(2120);
+  p.games[2].before = rating(2120);
+  p.ratingMid = p.games[0].mid;
+  p.rating = rating(2100);
+  assert.deepEqual(
+    ladder(p).map((r) => r.delta),
+    [0, null, null],
+  );
+  assert.equal(lpToday(p, now), null);
+  p.after = { [p.games[1].mid]: rating(2140) };
+  assert.equal(ladder(p)[1].delta, 20);
+  delete p.games[1].before;
+  assert.equal(ladder(p)[0].delta, null);
+});
+
 test("rank history keeps gaps, uses actual boundaries, and recomputes peaks for visible players", () => {
   const a = run("A", [3, 8, 1, 7, 4, 2]);
   const b = run("B", [1, 2]);
