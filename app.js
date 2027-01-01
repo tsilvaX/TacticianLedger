@@ -9,6 +9,7 @@ import { compLibrary } from "./builds.js";
 import { reviewUI } from "./review.js";
 import { items, wearers } from "./equipment.js";
 import { formViews } from "./form.js";
+import { boardView, placementBoard } from "./placement-board.js";
 import { filters, bookmarks, historyControls, matchFilter } from "./history.js";
 import {
   ladder,
@@ -22,7 +23,12 @@ import {
 import { makeViews, crest } from "./social.js";
 import { sessions, recap, findSession, linkable } from "./sessions.js";
 import { sessionViews } from "./session-view.js";
-import { downloadComp, downloadRecap, downloadSession } from "./recap.js";
+import {
+  downloadComp,
+  downloadRecap,
+  downloadSession,
+  downloadStandings,
+} from "./recap.js";
 import {
   readRoster,
   storeRoster,
@@ -152,6 +158,8 @@ let syncing = false,
   stage = 0,
   sample = false,
   titleView = initialRoute.titleView,
+  standingsView = initialRoute.standingsView,
+  compact = preference("compactPodiums") === "1",
   page = initialRoute.page,
   count = initialRoute.count,
   queue = initialRoute.queue,
@@ -186,6 +194,19 @@ const podiumNames = [
 function playControl() {
   return `<button class="play-control" data-motion onclick="motionToggle()">${icon("pause")}${icon("play")}</button>`;
 }
+function podiumControl() {
+  const label = compact ? "Expand podiums" : "Compact podiums";
+  return `<button id="podiumSize" aria-label="${label}" title="${label}" aria-expanded="${!compact}" aria-controls="podiumStrip" onclick="togglePodiums()">${icon(compact ? "chevron-down" : "chevron-up")}<span>${compact ? "Expand" : "Compact"}</span></button>`;
+}
+function togglePodiums() {
+  compact = !compact;
+  remember("compactPodiums", compact ? "1" : "0");
+  $(".home").classList.toggle("compact", compact);
+  $("#podiumStrip").classList.toggle("compact", compact);
+  $("#podiumSize").outerHTML = podiumControl();
+  $("#podiumSize").focus({ preventScroll: true });
+  if (!compact) goStage(stage);
+}
 function showLineup() {
   modal(
     icon("users") + "Squad lineup",
@@ -201,9 +222,21 @@ function showLineup() {
   );
 }
 function podiums() {
-  return `<div class="podiums">${standings(crew)
+  const groups = standings(crew);
+  const compactWinners = groups
+    .map((group, i) => {
+      const [symbol, title] = podiumNames[i],
+        p = group[0];
+      return `<div class="pod-winner podium${i}"><button ${p ? `onclick="openRoom(${p.index})"` : "disabled"}>
+      ${p ? avatar(p) : icon("user-round")}<span><span>${icon(symbol)}${title}</span>
+      <b>${p ? name(p) : "—"}</b><sub>${p ? esc(p.label) : "No results"}</sub></span></button>
+      <button class="pod-history" title="${title} history" aria-label="${title} history" onclick="podiumHistory(${i})">${icon("history")}</button></div>`;
+    })
+    .join("");
+  return `<div id="podiumStrip" class="${compact ? "compact" : ""}"><div class="podiums">${groups
     .map((group, i) => {
       const [symbol, title, rule] = podiumNames[i];
+      const tie = group.some((p) => p.tiebreak);
       return `<div class="podium podium${i}" title="All queues. Ties go to more games, then better average placement.">
       <h3>${icon(symbol)}${title}</h3><button class="pod-history" aria-label="${title} history" title="Standings history" onclick="podiumHistory(${i})">${icon("history")}</button><div class="pod-rule">${rule}</div>
       <div class="steps">${[1, 0, 2]
@@ -214,12 +247,14 @@ function podiums() {
           <span class="plinth">${i === 0 && p ? crest(crew[p.index].rating) : ""}<span>${j + 1}</span>${p ? views.movement(p, j, chron.timeline[1], i) : ""}</span>
           <strong class="${p?.id.split("#")[0].length > 13 ? "long-name" : ""}">${p ? name(p) : "—"}</strong>
           <span class="score">${p ? esc(p.label) : ""}</span>${i === 0 ? (p ? views.ladderStatus(crew[p.index]) : '<span class="today"></span>') : ""}
+          ${tie ? `<span class="pod-tie">${p?.tiebreak ? "Tie · " + p.tiebreak : ""}</span>` : ""}
         </button>`;
         })
         .join("")}</div></div>`;
     })
     .join("")}</div>
-    <div class="pod-links">${["Rank", "Top 4", "Comps"].map((label, i) => `<button aria-pressed="${stage === i}" onclick="goStage(${i})">${icon(podiumNames[i][0])}${label}</button>`).join("")}</div>`;
+    <div class="pod-links">${["Rank", "Top 4", "Comps"].map((label, i) => `<button aria-pressed="${stage === i}" onclick="goStage(${i})">${icon(podiumNames[i][0])}${label}</button>`).join("")}</div>
+    <div class="pod-winners">${compactWinners}</div></div>`;
 }
 function goStage(i) {
   stage = i;
@@ -294,6 +329,62 @@ const reports = formViews({
   signed,
   hue: (p) => resident(p.id).color,
 });
+const sheet = boardView({
+  icon,
+  avatar,
+  name,
+  esc,
+  gameMeta,
+  compName,
+  profile,
+  openMatch: showMatch,
+  share: (button) =>
+    copyUrl(
+      new URL(dashboardPath({ standingsView, queue, count }), location.origin),
+      button,
+    ),
+});
+function boardSwitch() {
+  return `<div class="board-switch" role="group" aria-label="Leaderboard view">${["Overview", "Form", "Together"].map((label) => `<button data-view="${label.toLowerCase()}" aria-pressed="${standingsView === label.toLowerCase()}" onclick="changeBoard(this.dataset.view)">${label}</button>`).join("")}</div>`;
+}
+function changeBoard(view) {
+  if (view === standingsView) return;
+  standingsView = view;
+  sheet.reset();
+  for (const btn of document.querySelectorAll(".board-switch button"))
+    btn.setAttribute("aria-pressed", btn.dataset.view === view);
+  mountStandings();
+  writeRoute(true);
+}
+function mountStandings() {
+  const root = $("#standings");
+  sheet.unmount();
+  const overview = standingsView === "overview";
+  const model = overview
+    ? null
+    : placementBoard(players, crew, queue, count, standingsView === "together");
+  if (overview) root.innerHTML = table();
+  else sheet.mount(root, model, !sample && players.every(publicHandle));
+  const saveButton = $("#saveStandings");
+  saveButton.disabled = overview ? !players.length : !model.total;
+  saveButton.onclick = () => {
+    const data =
+      model ?? placementBoard(sortedPlayers(), crew, queue, count, false);
+    const labels = [
+      $("#queue").selectedOptions[0].text,
+      $("#count").selectedOptions[0].text,
+      new Date().toLocaleDateString(),
+    ];
+    downloadStandings(
+      data,
+      standingsView,
+      labels,
+      sample,
+      (p) => featured(p)[0]?.name,
+    );
+  };
+  root.insertAdjacentHTML("beforeend", builds.teaser(players));
+}
 const builds = compLibrary({
   gear,
   viewEquipment: (index, row) =>
@@ -430,6 +521,7 @@ function scoreRange() {
   if (page === 1 && a === b) b = 1;
 }
 function renderPage() {
+  sheet.unmount();
   document.title = tabs[page] + " · Tactician Ledger";
   $("nav").innerHTML =
     tabs
@@ -470,9 +562,9 @@ function renderPage() {
     return;
   }
   $("main").innerHTML =
-    `<section class="${page === 0 ? "home" : ""}"><div><label><b></b>${sample ? "Demo · " : ""}Set 19 &nbsp; / &nbsp; ${crew.length} players</label>${page === 0 && (sample || roster.length) ? `<div class="lineup-launch"><button onclick="showLineup()">${icon("users")}Lineup</button>${playControl()}</div>` : ""}<h1>${["Squad standings", "Rivalries", "Hall of fame", "Activity"][page]}<em>.</em></h1></div>${hero()}</section>
+    `<section class="${page === 0 ? (compact ? "home compact" : "home") : ""}"><div><label><b></b>${sample ? "Demo · " : ""}Set 19 <span>&nbsp;/ &nbsp;${crew.length} players</span></label>${page === 0 && (sample || roster.length) ? `<div class="lineup-launch"><button onclick="showLineup()">${icon("users")}Lineup</button>${playControl()}${podiumControl()}</div>` : ""}<h1>${["Squad standings", "Rivalries", "Hall of fame", "Activity"][page]}<em>.</em></h1></div>${hero()}</section>
 ${page === 0 ? podiums() : ""}
-<article class="${page === 3 ? "feed-head" : ""}"><h2>${icon(navIcons[page])}${tabs[page]}</h2><select aria-label="Queue" id="queue">${options(
+<article class="${page === 3 ? "feed-head" : page === 0 ? "leader-heading" : ""}"><h2>${icon(navIcons[page])}${tabs[page]}</h2>${page === 0 ? boardSwitch() : ""}<select aria-label="Queue" id="queue">${options(
       [
         [0, "All queues"],
         [1100, "Ranked"],
@@ -488,7 +580,7 @@ ${page === 0 ? podiums() : ""}
           ["patch", "This patch"],
         ]),
       count,
-    )}</select></article>
+    )}</select>${page === 0 ? `<button id="saveStandings" aria-label="Save leaderboard PNG" title="Save leaderboard and latest 20 placements as PNG">${icon("image-down")}</button>` : ""}</article>
 ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
 <div id="body"></div>`;
   if (page === 0) {
@@ -521,6 +613,7 @@ ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
   motion.mount();
 }
 function changeRange(control) {
+  sheet.reset();
   pendingPair = null;
   if (page < 2) receiptFilters[page].offset = 0;
   if (renderedDay !== new Date().toDateString()) draw();
@@ -529,7 +622,7 @@ function changeRange(control) {
     // All-queue podiums, active animation frames and the LP chart have
     // their own fixed periods. Only the table and history follow this range.
     if (page === 0) {
-      $("#standings").innerHTML = table() + builds.teaser(players);
+      mountStandings();
       $("#receipts").replaceChildren();
       if (players.length) showReceipts();
     } else if (page !== 3) renderResults();
@@ -547,10 +640,7 @@ function renderResults() {
           !(page === 2 && ["Set 19 builds", "Item stats"].includes(titleView))
         ? "No matches in this selection."
         : page === 0
-          ? '<div id="standings">' +
-            table() +
-            builds.teaser(players) +
-            "</div>" +
+          ? '<div id="standings"></div>' +
             sessionUI.peek(groupList[0]) +
             '<div id="activity">' +
             showActivity() +
@@ -558,6 +648,7 @@ function renderResults() {
           : page === 1
             ? compare()
             : awardsView();
+  if (page === 0) mountStandings();
   if (page < 2) {
     $("#body").insertAdjacentHTML("beforeend", '<div id="receipts"></div>');
     if (players.length) showReceipts();
@@ -565,8 +656,8 @@ function renderResults() {
   builds.mount($("#buildLibrary"), players);
   mountChart();
 }
-function table() {
-  const rows = players
+function sortedPlayers() {
+  return players
     .slice()
     .sort(
       (x, y) =>
@@ -574,6 +665,9 @@ function table() {
         ((sort === "avg" ? x.avg : x.values[sort]) -
           (sort === "avg" ? y.avg : y.values[sort])),
     );
+}
+function table() {
+  const rows = sortedPlayers();
   const cell = (p, label, value, outcome) => {
     const i = players.indexOf(p);
     const action = outcome
@@ -1771,6 +1865,7 @@ function writeRoute(push = false) {
     sessionId && currentSession?.rounds.every(linkable) ? sessionId : null;
   const path = dashboardPath({
     page,
+    standingsView,
     queue,
     count,
     titleView,
@@ -1833,6 +1928,8 @@ window.addEventListener("popstate", () => {
   const route = decodeRoute(location.search);
   if (dialog.open) dialog.close();
   page = route.page;
+  standingsView = route.standingsView;
+  sheet.reset();
   sessionId = route.sessionId;
   pendingPair = route.duel;
   count = route.count;
@@ -1860,7 +1957,8 @@ async function copyUrl(url, button) {
     await navigator.clipboard.writeText(url.href);
     const old = button.innerHTML;
     button.disabled = true;
-    button.innerHTML = icon("check") + "Copied";
+    button.innerHTML =
+      icon("check") + (button.hasAttribute("data-copy-board") ? "" : "Copied");
     setTimeout(() => {
       button.innerHTML = old;
       button.disabled = false;
@@ -1996,6 +2094,8 @@ function showMatch(m, round = null) {
   for (const detail of dialog.querySelectorAll(".game")) detail.open = true;
 }
 Object.assign(window, {
+  changeBoard,
+  togglePodiums,
   toggleTrios: reviews.toggle,
   openReceipt: (i) => showMatch(matches()[i]),
   copyGameLink,
@@ -2115,6 +2215,8 @@ Object.assign(window, {
   },
 });
 draw();
+if (initialRoute.standingsView !== "overview")
+  $(".leader-heading")?.scrollIntoView({ block: "start" });
 if (initialRoute.build) $(".award-tabs")?.scrollIntoView({ block: "start" });
 if (location.hash)
   try {

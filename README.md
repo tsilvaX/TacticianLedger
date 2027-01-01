@@ -28,6 +28,14 @@ The browser initially reads a per-champion snapshot or local cache, requests the
 
 ## Navigation and sharing
 
+On the dashboard, **Compact** folds the three podiums into a row of winners. This setting stays in the current browser. Expand the podiums to see all three places and the deciding statistic when scores tie. The podiums keep their own scoring windows.
+
+Use **Form** for newest-first placement rows. Each row follows one player’s selected queue and game window. The average and top-four changes compare against the preceding equally sized sample when both are complete. A negative placement change is an improvement. Top-four changes use percentage points. LP totals require readings for every ranked game in that row.
+
+**Together** aligns the same lobbies vertically. A lobby qualifies when it appears in two or more players’ selected histories. The gold outline marks the highest squad finish. Ahead counts those finishes over the shared games that player entered. A dash means no result in that player’s window. Hover or use the arrow keys to inspect a match. Click a placement or press Enter to open the recap.
+
+The link button in Form and Together shares the view, queue and window. The image button beside the game filters saves a local PNG with the current leaderboard totals and up to 20 recent placements. Run `node tools/check-standings.js` with the local server running to check these controls and live updates.
+
 Browser Back and Forward restore dashboard tabs, the queue and selected game range. Awards sections and the selected public rivalry can be bookmarked, for example `/?view=rivals&pair=kotori.thorns&queue=ranked&games=50`. Copy link in a public profile shares the active tab and game window. It excludes saved games, search terms and local imports. Public links use the recipient’s available data. A cached match recap opens immediately while a live check runs.
 
 ## Matches

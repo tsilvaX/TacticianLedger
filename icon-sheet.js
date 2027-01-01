@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const names =
   `activity anvil arrow-down arrow-left arrow-left-right arrow-right arrow-up arrow-up-right
 award banknote bookmark calendar-days calendar-search camera chart-no-axes-column check
-chevron-down chevron-left chevron-right chevrons-up-down coins copy crown dices door-open drama
+chevron-down chevron-up chevron-left chevron-right chevrons-up-down coins copy crown dices door-open drama
 expand external-link eye-off flag flame footprints frame frown ghost heart history image-down
 keyboard layers link list-ordered lock medal minus move-vertical package-open pause pin pin-off
 play refresh-cw rotate-ccw scroll-text search shield shield-check shirt shopping-cart shuffle

@@ -3,6 +3,7 @@ import { catalog } from "./catalog.js";
 import { items } from "./equipment.js";
 
 const pages = ["standings", "rivals", "awards", "activity", "sessions"];
+const boards = ["form", "together"];
 export const awardTabs = [
   "Exclusive",
   "Shared",
@@ -88,6 +89,10 @@ export function decodeRoute(search) {
     awardTabs[awardNames.indexOf(q.get("list"))] ?? awardTabs[0];
   return {
     page,
+    standingsView:
+      page === 0 && !match && !profile && boards.includes(q.get("board"))
+        ? q.get("board")
+        : "overview",
     queue,
     count,
     sessionId,
@@ -106,6 +111,7 @@ export function decodeRoute(search) {
 // Never serialize locally imported boards, saved searches or custom player IDs.
 export function dashboardPath({
   page = 0,
+  standingsView,
   queue = 0,
   count = 20,
   titleView,
@@ -116,6 +122,8 @@ export function dashboardPath({
   tab = 4,
 }) {
   const q = new URLSearchParams();
+  if (page === 0 && !player && boards.includes(standingsView))
+    q.set("board", standingsView);
   if (page === 4) q.set("session", publicMid(sessionId) ?? "latest");
   else if (page > 0 && pages[page]) q.set("view", pages[page]);
   if (page === 2 && awardTabs.indexOf(titleView) > 0)

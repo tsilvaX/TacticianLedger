@@ -491,7 +491,20 @@ export function podiumGroups(recent) {
           x.id.localeCompare(y.id),
       )
       .slice(0, 3)
-      .map((p) => ({ id: p.id, index: p.index, label: label(p) }));
+      .map((p, _, group) => {
+        const tied = group.filter(
+          (other) => other !== p && score(other) === score(p),
+        );
+        const equalGames = tied.filter((other) => other.n === p.n);
+        const tiebreak = !tied.length
+          ? ""
+          : !equalGames.length
+            ? p.n + " games"
+            : equalGames.some((other) => other.avg === p.avg)
+              ? "Riot ID"
+              : p.avg.toFixed(2) + " avg";
+        return { id: p.id, index: p.index, label: label(p), tiebreak };
+      });
   return [
     podium(
       (p) => Number.isFinite(p.rating?.score),

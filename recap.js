@@ -81,6 +81,95 @@ async function artwork(height, demo) {
   return { c, faces, canvas, text, save, box, placement };
 }
 
+export async function downloadStandings(model, view, period, demo, title) {
+  const { rows, together, total } = model;
+  if (!total) return;
+  const { canvas, c, faces, text, box, placement, save } = await artwork(
+    356 + rows.length * 182,
+    demo,
+  );
+  const heading = together
+    ? "Shared lobbies"
+    : view === "form"
+      ? "Squad form"
+      : "Squad standings";
+  text(heading, 54, 160, "#fffbff", 66, 1080);
+  text(period.join("   ·   "), 58, 210, "#d7cbe9", 27, 1080);
+  const right = together ? "AHEAD" : view === "form" ? "LP" : "WIN %";
+  for (const [label, x] of [
+    ["TACTICIAN", 72],
+    ["GAMES", 545],
+    ["AVG.", 713],
+    ["TOP 4", 850],
+    [right, 1002],
+  ])
+    text(label, x, 265, "#c7c0dd", 21, 128);
+  rows.forEach((row, i) => {
+    const { player, recent: r, slots, leads, lp } = row;
+    const { index, color } = resident(player.id),
+      y = 284 + i * 182;
+    box(49, y, 1102, 166, 23, "#ffffff10");
+    box(49, y + 22, 6, 122, 3, color);
+    if (faces.naturalWidth) {
+      const rect = rigs[index].head.rect,
+        w = (111 * rect[2]) / rect[3];
+      c.drawImage(faces, ...rect, 132 - w / 2, y + 26, w, 111);
+    }
+    text(nick(player), 212, y + 50, color, 39, 312);
+    const note = together
+      ? r.n
+        ? r.wins + " lobby " + (r.wins === 1 ? "win" : "wins")
+        : "No shared games"
+      : view === "form" && row.streak > 1
+        ? row.streak + " straight " + (row.isTop ? "top" : "bot") + " 4"
+        : (title(player) ?? r.wins + " " + (r.wins === 1 ? "win" : "wins"));
+    text(note, 213, y + 84, "#d9d1f1", 23, 304);
+    const rate = (n) => (r.n ? Math.round((100 * n) / r.n) + "%" : "—");
+    const last = together
+      ? r.n
+        ? leads + "/" + r.n
+        : "—"
+      : view === "form"
+        ? lp == null
+          ? "—"
+          : signed(lp)
+        : rate(r.wins);
+    for (const [value, x] of [
+      [r.n, 548],
+      [r.n ? r.avg.toFixed(2) : "—", 710],
+      [rate(r.top), 848],
+      [last, 1001],
+    ]) {
+      text(String(value), x, y + 63, "#ffffff", 36, 125);
+    }
+    slots.slice(0, 20).forEach((g, j) => {
+      const x = 213 + j * 46,
+        cy = y + 105;
+      if (together && g) {
+        const { entries } = model.byId.get(g.mid);
+        if (entries[0].game === g && g.placement < entries[1].game.placement)
+          box(x - 2, cy - 2, 43, 41, 10, "#ffda73");
+      }
+      placement(g?.placement, x, cy);
+    });
+  });
+  const end = together
+    ? "Gold border = highest squad finish"
+    : view === "form"
+      ? "LP requires a complete ranked sample"
+      : "";
+  text(
+    `Latest ${Math.min(total, 20)} · Newest first`,
+    58,
+    canvas.height - 34,
+    "#cec3e7",
+    22,
+    480,
+  );
+  text(end, 593, canvas.height - 34, "#cec3e7", 22, 544);
+  save("standings-" + view);
+}
+
 export async function downloadRecap(match, compName, demo) {
   const { entries } = match;
   const { c, faces, canvas, text, save } = await artwork(
