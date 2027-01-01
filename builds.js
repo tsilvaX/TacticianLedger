@@ -1,4 +1,4 @@
-import { equipmentIndex, equipmentRows } from "./equipment.js";
+import { equipmentIndex, equipmentRows, referenceLoader } from "./equipment.js";
 import { catalog } from "./catalog.js";
 import { placementShape } from "./form.js";
 
@@ -160,13 +160,55 @@ export function compLibrary({
   }
   const metrics = (r) =>
     `<strong>${r.n || "—"}</strong><strong>${r.n ? r.avg.toFixed(2) : "—"}</strong><strong title="${r.top} of ${r.n}">${pct(r)}</strong><strong>${r.n ? r.wins : "—"}</strong>`;
+  const loadReference = referenceLoader();
+  async function compareItem(button, row) {
+    const target = button.closest(".kit-detail").nextElementSibling;
+    const show = target.hidden || target.dataset.retry === "true";
+    delete target.dataset.retry;
+    target.hidden = !show;
+    button.setAttribute("aria-expanded", show);
+    button.textContent = show ? "Hide MetaTFT" : "Compare with MetaTFT";
+    if (!show) return;
+    target.textContent = "Checking MetaTFT…";
+    try {
+      const sample = await loadReference(row);
+      if (!target.isConnected || target.hidden) return;
+      const source = `<a href="https://www.metatft.com/units/${encodeURIComponent(row.holder)}" target="_blank" rel="noopener noreferrer">MetaTFT ${icon("external-link")}</a>`;
+      const basis = row.gear.length === 3 ? "Exact trio" : "One copy";
+      const notes = `Ranked Plat+ · All comps · 3 days · ${esc(sample.patch)} · ${basis}`;
+      const updated = "Updated " + esc(dateLabel(sample.updated));
+      const stamp = `<span class="reference-time">${updated}</span>`;
+      if (!sample.n) {
+        target.innerHTML = `<div class="no-sample">${source}<span>No matching sample published</span><span>${notes}</span>${stamp}</div>`;
+        return;
+      }
+      const { n, avg, top, wins } = sample;
+      target.innerHTML = `<div class="comp-line reference-result">
+          <span>${source}<span class="reference-notes">${notes}</span></span>${stamp}
+          <strong class="${n < 100 ? "small-sample" : ""}" title="${n < 100 ? "Small sample · " : ""}${n} games">${n.toLocaleString("en-US")}</strong>
+          <strong>${avg.toFixed(2)}</strong><strong title="${top} of ${n}">${((100 * top) / n).toFixed(1)}%</strong>
+          <strong title="${wins == null ? "Win count unavailable" : ((100 * wins) / n).toFixed(1) + "% win rate"}">${wins?.toLocaleString("en-US") ?? "—"}</strong>
+        </div>`;
+    } catch {
+      if (!target.isConnected || target.hidden) return;
+      target.textContent =
+        "MetaTFT unavailable. Squad results are still available.";
+      button.textContent = "Retry MetaTFT";
+      target.dataset.retry = "true";
+    }
+  }
   function detail(row, players) {
     const { comp, people } = row;
     const label = comp?.name ?? row.champion + " · " + row.label;
     const link = comp?.listed
       ? `<a target="_blank" rel="noopener" href="/anvil?comp=${encodeURIComponent(comp.slug)}">${icon("anvil")}Open in Anvil</a>`
       : "<span>Archived guide</span>";
-    return `${comp ? `<div class="comp-guide"><div class="board">${comp.units.map((id) => portrait(id)).join("")}</div>${people.length ? `<button class="comp-export" type="button" aria-label="Save ${esc(comp.name)} comp stats as PNG">${icon("image-down")}Save PNG</button>` : ""}${link}</div>` : `<div class="comp-guide kit-detail"><span>${esc(label)}</span><span>${row.n} final ${row.n === 1 ? "board" : "boards"} · ${row.top} top 4</span></div>`}
+    const header = comp
+      ? `<div class="comp-guide"><div class="board">${comp.units.map((id) => portrait(id)).join("")}</div>${people.length ? `<button class="comp-export" type="button" aria-label="Save ${esc(comp.name)} comp stats as PNG">${icon("image-down")}Save PNG</button>` : ""}${link}</div>`
+      : `<div class="comp-guide kit-detail"><span>${esc(label)}</span><span>${row.top} of ${row.n} top 4</span>
+      <button class="compare-unit" aria-expanded="false">Compare with MetaTFT</button></div>
+      <div class="item-reference" role="status" hidden></div>`;
+    return `${header}
     ${
       people
         .map(({ player, slot, hits, ...result }) => {
@@ -254,14 +296,18 @@ export function compLibrary({
             ?.focus({ preventScroll: true });
           return;
         }
-        const who = e.target.closest("[data-kit-player]");
-        if (who) {
+        const action = e.target.closest(
+          "[data-kit-player], .compare-unit, .comp-export",
+        );
+        if (action) {
           const row =
             rows[
-              who.closest(".comp-entry").querySelector(".comp-summary").dataset
-                .index
+              action.closest(".comp-entry").querySelector(".comp-summary")
+                .dataset.index
             ];
-          viewEquipment(+who.dataset.kitPlayer, row);
+          if (action.matches(".compare-unit")) compareItem(action, row);
+          else if (action.matches(".comp-export")) download(row);
+          else viewEquipment(+action.dataset.kitPlayer, row);
           return;
         }
         if (e.target.closest(".comp-clear")) {
@@ -275,13 +321,6 @@ export function compLibrary({
           find.value = "";
           paint();
           find.focus();
-          return;
-        }
-        const save = e.target.closest(".comp-export");
-        if (save) {
-          const i = save.closest(".comp-entry").querySelector(".comp-summary")
-            .dataset.index;
-          download(rows[i]);
           return;
         }
         const button = e.target.closest(".comp-summary");

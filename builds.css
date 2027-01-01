@@ -546,3 +546,117 @@
     font-size: clamp(11px, 2.8vw, 13px);
   }
 }
+.kit-detail {
+  gap: 8px 20px;
+}
+.kit-detail > span:first-child {
+  margin-right: auto;
+}
+.compare-unit,
+.item-reference a {
+  color: var(--lavender);
+  font: 650 13px DM;
+}
+.compare-unit:hover,
+.item-reference a:hover {
+  color: var(--lime);
+}
+.item-reference {
+  background: #1c2132;
+  color: #c3cbdf;
+  border-top: var(--divider);
+  font-size: 13px;
+}
+.item-reference:not([hidden]):not(:has(> div)),
+.no-sample {
+  padding: 14px 22px;
+}
+.no-sample {
+  display: flex;
+  align-items: center;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+}
+.reference-result strong {
+  font: 750 15px DM;
+  font-variant-numeric: tabular-nums;
+  color: white;
+}
+.reference-result .small-sample {
+  color: #ffcb79;
+}
+.item-reference a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.item-reference a svg {
+  width: 13px;
+  height: 13px;
+}
+.reference-time,
+.reference-notes {
+  font-size: 12px;
+  display: block;
+}
+.reference-notes {
+  margin-top: 4px;
+}
+@media (max-width: 900px) {
+  .reference-result .reference-time {
+    font-size: 11px;
+  }
+  .reference-result strong {
+    font-size: 13px;
+  }
+}
+@media (max-width: 815px) {
+  .comp-line.reference-result {
+    grid-template-columns: 1.1fr 1fr 0.85fr 1fr;
+    text-align: left;
+    gap: 8px;
+    padding: 12px 14px;
+  }
+  .reference-result > span:first-child {
+    grid-column: 1/-1;
+  }
+  .reference-time {
+    grid-column: 1/-1;
+    grid-row: 3;
+  }
+  .reference-result strong:last-child::before {
+    content: "Wins";
+  }
+  .reference-result strong::before {
+    display: block;
+    font: 550 11px DM;
+    color: #bdc5d8;
+    margin-bottom: 1px;
+  }
+  .reference-result strong:nth-child(3)::before {
+    content: "Games";
+  }
+  .reference-result strong:nth-child(4)::before {
+    content: "Avg. place";
+  }
+  .reference-result strong:nth-child(5)::before {
+    content: "Top 4";
+  }
+  .item-reference:not([hidden]):not(:has(> div)),
+  .no-sample {
+    padding: 12px 14px;
+  }
+}
+@media (max-width: 680px) {
+  .kit-detail > span:first-child {
+    flex-basis: 100%;
+  }
+  .kit-detail {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .compare-unit {
+    font-size: 12px;
+    min-height: 32px;
+  }
+}

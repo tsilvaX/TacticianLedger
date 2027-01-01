@@ -190,6 +190,7 @@ function counts(row) {
     n,
     places.reduce((s, v, i) => s + v * (i + 1), 0),
     places.slice(0, 4).reduce((s, v) => s + v, 0),
+    places[0],
   ];
 }
 const patchName = (p) => p?.patch + (p?.b_patch_version || "");

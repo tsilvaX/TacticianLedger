@@ -3,8 +3,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { itemTypes } from "./item-groups.js";
-import { items } from "./equipment.js";
-import { equipmentIndex, equipmentRows, wearers, wore } from "./equipment.js";
+import {
+  items,
+  equipmentIndex,
+  equipmentRows,
+  referenceLoader,
+  referenceResult,
+  wearers,
+  wore,
+} from "./equipment.js";
 import { filters, matchFilter } from "./history.js";
 import { dashboardPath, decodeRoute } from "./routes.js";
 import snap from "./snapshot.json" with { type: "json" };
@@ -157,4 +164,100 @@ test("the item stats URL restores the game window without local player names or 
   });
   assert.equal(path, "/?view=awards&list=items&queue=ranked&games=0");
   assert.equal(decodeRoute(path.slice(1)).titleView, "Item stats");
+});
+
+const sample = {
+  unit: jinx,
+  patch: "19.2b",
+  updated: 1798708943341,
+  singles: { [guinsoo]: [99, 396, 55] },
+  trios: [
+    [[blade, guinsoo, guinsoo], 10, 35, 7],
+    [[guinsoo, radiant, blade], 15, 60, 8],
+  ],
+};
+const trio = { holder: jinx, gear: [guinsoo, blade, guinsoo] };
+const single = { holder: jinx, gear: [guinsoo] };
+test("reference keeps the exact three-item multiset separate from single and absent samples", () => {
+  const result = referenceResult(sample, trio);
+  assert.equal(result.n, 10);
+  assert.equal(result.avg, 3.5);
+  assert.equal(result.top, 7);
+  assert.equal(result.wins, undefined);
+  assert.equal(
+    referenceResult({ ...sample, trios: [[trio.gear, 10, 35, 7, 2]] }, trio)
+      .wins,
+    2,
+  );
+  assert.throws(() =>
+    referenceResult({ ...sample, trios: [[trio.gear, 10, 35, 7, 8]] }, trio),
+  );
+  assert.equal(referenceResult(sample, single).n, 99);
+  assert.equal(
+    referenceResult(sample, { holder: jinx, gear: [blade, blade, guinsoo] }).n,
+    undefined,
+  );
+  assert.throws(() =>
+    referenceResult(
+      { ...sample, trios: [...sample.trios, [trio.gear, 10, 35, 7]] },
+      trio,
+    ),
+  );
+  assert.throws(() =>
+    referenceResult({ ...sample, trios: [[trio.gear, 1, 5, 1]] }, trio),
+  );
+  assert.throws(() => referenceResult({ ...sample, patch: "18.3" }, single));
+  assert.throws(() =>
+    referenceResult({ ...sample, unit: "DA_Yuumi19" }, single),
+  );
+});
+
+test("reference coalesces simultaneous lookups by champion and permits retry after failure", async () => {
+  let calls = 0;
+  const reference = referenceLoader(async (url) => {
+    calls++;
+    assert.equal(url, "/api/guide?unit=" + jinx);
+    return { ok: calls !== 1, json: async () => sample };
+  });
+  assert.equal(calls, 0);
+  await assert.rejects(reference(single));
+  const [a, b] = await Promise.all([reference(single), reference(trio)]);
+  assert.equal(a.n, 99);
+  assert.equal(b.n, 10);
+  assert.equal((await reference(single)).n, 99);
+  assert.equal(calls, 2);
+});
+
+test("all tracked item references use exact source counts, without combining match populations", () => {
+  const { catalog, ...stats } = JSON.parse(
+    gunzipSync(readFileSync(new URL("guide-seed.json.gz", import.meta.url))),
+  );
+  const players = Object.entries(snap.players).map(([id, games]) => ({
+    id,
+    games,
+  }));
+  const index = equipmentIndex(players);
+  let matches = 0;
+  for (const row of index) {
+    const raw = stats[row.holder];
+    if (!raw) continue;
+    const ref = referenceResult(raw, row);
+    const expected =
+      row.gear.length === 1
+        ? raw.singles[row.gear[0]]
+        : raw.trios
+            .find(
+              ([keys]) =>
+                JSON.stringify([...keys].sort()) === JSON.stringify(row.gear),
+            )
+            ?.slice(1);
+    assert.equal(ref.n, expected?.[0]);
+    assert.equal(ref.patch, catalog.patch);
+    if (expected) {
+      assert.equal(ref.top, expected[2]);
+      assert.equal(ref.avg, expected[1] / expected[0]);
+      matches++;
+    }
+  }
+  assert(matches > 100);
 });

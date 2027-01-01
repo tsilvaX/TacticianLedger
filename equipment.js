@@ -8,6 +8,76 @@ const cache = new WeakMap();
 const clean = (value) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 export const items = { ...extraItems, ...dragonItems };
 
+// The reference describes the published unit sample across comps. Its time
+// window and rank filter are independent of a player's local match selection.
+export function referenceResult(data, { holder, gear }) {
+  if (
+    data?.unit !== holder ||
+    !/^19\.\d+[a-z]?$/.test(data.patch) ||
+    !Number.isFinite(data.updated) ||
+    data.updated <= 0 ||
+    !data.singles ||
+    !Array.isArray(data.trios)
+  )
+    throw new Error("Invalid unit sample");
+  let counts;
+  if (gear.length === 1) counts = data.singles[gear[0]];
+  else if (gear.length === 3) {
+    const wanted = gear.slice().sort().join("|");
+    const rows = data.trios.filter(
+      ([keys]) => keys.length === 3 && keys.slice().sort().join("|") === wanted,
+    );
+    if (rows.length > 1) throw new Error("Ambiguous trio");
+    counts = rows[0]?.slice(1);
+  } else throw new Error("Invalid item count");
+  const result = { patch: data.patch, updated: data.updated };
+  if (!counts) return result;
+  // Older snapshots do not include first-place counts.
+  const [n, sum, top, wins] = counts;
+  if (
+    ![n, sum, top].every(Number.isSafeInteger) ||
+    n < 1 ||
+    top < 0 ||
+    top > n ||
+    (wins !== undefined &&
+      (!Number.isSafeInteger(wins) || wins < 0 || wins > top)) ||
+    sum < top + 5 * (n - top) ||
+    sum > 4 * top + 8 * (n - top)
+  )
+    throw new Error("Invalid unit counts");
+  return { ...result, n, avg: sum / n, top, wins };
+}
+
+// One click requests one champion. Reuse the same payload for that champion's
+// other items, including while the first request is still pending.
+export function referenceLoader(request = fetch) {
+  const cache = new Map();
+  return async (row) => {
+    const id = row.holder;
+    if (!Object.hasOwn(catalog.champions, id))
+      throw new Error("Unknown champion");
+    const now = Date.now();
+    for (const [key, entry] of cache)
+      if (now - entry.start >= 300000) cache.delete(key);
+    if (!cache.has(id)) {
+      const job = request("/api/guide?unit=" + encodeURIComponent(id), {
+        signal: AbortSignal.timeout(8000),
+      }).then((response) => {
+        if (!response.ok) throw new Error("Unit unavailable");
+        return response.json();
+      });
+      cache.set(id, { start: now, job });
+    }
+    const entry = cache.get(id);
+    try {
+      return referenceResult(await entry.job, row);
+    } catch (error) {
+      if (cache.get(id) === entry) cache.delete(id);
+      throw error;
+    }
+  };
+}
+
 // One observation per holder and build on each player's final board. Never
 // combine items from duplicate champions or reconstruct missing gear.
 function equipment(game) {

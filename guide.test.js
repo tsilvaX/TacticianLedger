@@ -80,9 +80,9 @@ const raw = {
 };
 test("MetaTFT histograms give exact weighted placement and top-four counts, without duplicate copies", () => {
   const result = unitData(id, raw);
-  assert.deepEqual(result.singles[key], [4, 18, 3]);
+  assert.deepEqual(result.singles[key], [4, 18, 3, 0]);
   assert.equal(average(result.singles[key]), 4.5);
-  assert.deepEqual(result.trios, [[[key, "jg", "flail"], 4, 11, 3]]);
+  assert.deepEqual(result.trios, [[[key, "jg", "flail"], 4, 11, 3, 2]]);
 });
 test("malformed, mixed patch, adjusted rank and off-queue observations are rejected", () => {
   for (const changes of [

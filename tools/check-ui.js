@@ -1,5 +1,7 @@
 // Run against a local server. The historical fixture never leaves this browser context.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { chromium } from "playwright-core";
 import snap from "../snapshot.json" with { type: "json" };
 
@@ -171,6 +173,13 @@ try {
     viewport: { width: 390, height: 844 },
   });
   q.on("pageerror", (error) => errors.push(error.message));
+  let unitRequests = 0;
+  const guide = JSON.parse(gunzipSync(readFileSync("guide-seed.json.gz")));
+  await q.route("**/api/guide?unit=*", (route) => {
+    const unit = new URL(route.request().url()).searchParams.get("unit");
+    if (++unitRequests === 1) return route.fulfill({ status: 503 });
+    return route.fulfill({ json: guide[unit] });
+  });
   await q.route("https://**", (route) => route.abort());
   await q.route("**/api/sync?*", (route) => {
     const riotID = new URL(route.request().url()).searchParams.get("id");
@@ -410,6 +419,37 @@ try {
     .locator("img")
     .evaluateAll((ns) => ns.map((n) => n.alt).sort());
   assert.equal(keys.length, 3);
+  assert.equal(unitRequests, 0);
+  const reference = q.locator(".compare-unit").first();
+  await reference.click();
+  await q.waitForSelector(".item-reference[data-retry]");
+  assert.equal(await reference.innerText(), "Retry MetaTFT");
+  await reference.click();
+  await q.waitForSelector(".reference-result");
+  const refKey = await q
+    .locator(".comp-entry")
+    .first()
+    .getAttribute("data-slug");
+  const [holder, ...gear] = refKey.split("|");
+  const [, games, sum, top, wins] = guide[holder].trios.find(
+    ([k]) => [...k].sort().join("|") === gear.join("|"),
+  );
+  const labels = await q.locator(".reference-result strong").allTextContents();
+  assert.deepEqual(labels, [
+    games.toLocaleString("en-US"),
+    (sum / games).toFixed(2),
+    ((100 * top) / games).toFixed(1) + "%",
+    wins?.toLocaleString("en-US") ?? "—",
+  ]);
+  await reference.click();
+  assert.equal(await q.locator(".reference-result").isVisible(), false);
+  await reference.click();
+  await q.waitForSelector(".reference-result");
+  assert.equal(unitRequests, 2);
+  assert.equal(
+    await q.evaluate(() => document.documentElement.scrollWidth),
+    390,
+  );
   await q.locator("[data-kit-player]").first().click();
   assert(
     (await q.locator("dialog .pager").innerText()).endsWith("of " + count),
