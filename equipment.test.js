@@ -1,0 +1,160 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { itemTypes } from "./item-groups.js";
+import { items } from "./equipment.js";
+import { equipmentIndex, equipmentRows, wearers, wore } from "./equipment.js";
+import { filters, matchFilter } from "./history.js";
+import { dashboardPath, decodeRoute } from "./routes.js";
+import snap from "./snapshot.json" with { type: "json" };
+import { championId } from "./titles.js";
+
+test("item groups match Academy even for ambiguously named items and emblems omitted by Data Dragon", () => {
+  const { catalog } = JSON.parse(
+    gunzipSync(readFileSync(new URL("guide-seed.json.gz", import.meta.url))),
+  );
+  for (const [key, item] of Object.entries(catalog.items)) {
+    assert.ok(items[key]?.[0], key);
+    assert.equal(
+      itemTypes[key],
+      { ornns: "artifacts", radiants: "radiants" }[item.type],
+      key,
+    );
+  }
+  assert.equal(itemTypes.DA_RadiantLuckyItemChest, undefined);
+});
+
+const jinx = "DA_Jinx19";
+const guinsoo = "DA_GuinsoosRageblade";
+const blade = "DA_Artifact_GamblersBlade";
+const radiant = "DA_GuinsoosRagebladeRadiant";
+const equip = (character_id, ...itemNames) => ({
+  character_id,
+  itemNames,
+  items: itemNames.length,
+});
+const a = {
+  id: "One#1",
+  games: [
+    {
+      mid: "same",
+      placement: 1,
+      units: [
+        equip(jinx, guinsoo, guinsoo, blade),
+        equip("TFT19_Jinx", guinsoo),
+      ],
+    },
+    {
+      mid: "split",
+      placement: 8,
+      units: [
+        equip(jinx, blade),
+        equip("DA_Yuumi19", guinsoo),
+        equip(jinx, guinsoo, guinsoo),
+      ],
+    },
+    {
+      mid: "other",
+      placement: 7,
+      units: [equip(jinx), equip("DA_Yuumi19", guinsoo)],
+    },
+    {
+      mid: "unknown",
+      placement: 5,
+      units: [equip(jinx, blade, radiant, "unknown"), equip("Unknown", blade)],
+    },
+  ],
+};
+const b = {
+  id: "Two#2",
+  games: [
+    {
+      mid: "same",
+      placement: 4,
+      units: [equip("TFT19_Jinx", blade, guinsoo, guinsoo)],
+    },
+  ],
+};
+const rows = equipmentIndex([a, b]);
+test("one observation per holder on a board, including two players in the same lobby", () => {
+  const [r] = equipmentRows(rows, { query: "jinx Guinsoo’s" });
+  assert.deepEqual([r.n, r.top, r.wins, r.avg], [3, 2, 1, 13 / 3]);
+  assert.equal(r.people.length, 2);
+  assert.equal(
+    equipmentRows(rows, { scope: a.id, query: "jinx guinsoo", min: 2 })[0].avg,
+    4.5,
+  );
+  assert.equal(equipmentRows(rows, { scope: b.id, min: 2 }).length, 0);
+  assert.equal(equipmentRows(rows, { category: "radiants" })[0].n, 1);
+  assert.deepEqual(
+    equipmentRows(rows, { category: "artifacts" }).map((r) => r.gear),
+    [[blade]],
+  );
+  assert.ok(!wore(a.games[2], r.key));
+});
+test("trios match exact counts in any order and cannot combine copies or unknown slots", () => {
+  const results = equipmentRows(rows, { trios: true });
+  assert.equal(results.length, 1);
+  const row = results[0];
+  assert.equal(row.n, 2);
+  assert.deepEqual(row.gear, [blade, guinsoo, guinsoo]);
+  assert.deepEqual([...wearers(a.games[0], row.key)], [a.games[0].units[0]]);
+  assert.equal(
+    equipmentRows(rows, { scope: "shared", trios: true, category: "artifacts" })
+      .length,
+    1,
+  );
+  assert.equal(
+    equipmentRows(rows, { trios: true, category: "radiants" }).length,
+    0,
+  );
+  const check = matchFilter(
+    { ...filters(), focus: { gear: row.key } },
+    new Set(),
+  );
+  const selected = a.games.filter((game) =>
+    check({ mid: game.mid, entries: [{ game, player: a }] }),
+  );
+  assert.deepEqual(selected, [a.games[0]]);
+});
+test("every player and matching board behind item results has the exact holder and items", () => {
+  const players = Object.entries(snap.players).map(([id, games]) => ({
+    id,
+    games,
+  }));
+  const data = equipmentIndex(players);
+  for (const trios of [false, true]) {
+    const list = equipmentRows(data, { trios });
+    assert(list.length > 50);
+    for (const r of list) {
+      const boards = r.people.flatMap((p) => p.hits);
+      assert.equal(r.n, boards.length);
+      assert.equal(r.top, boards.filter((g) => g.placement <= 4).length);
+      for (const p of r.people) {
+        assert.equal(p.n, new Set(p.hits.map((g) => g.mid)).size);
+        for (const game of p.hits)
+          assert(
+            game.units.some(
+              (u) =>
+                championId(u.character_id) === r.holder &&
+                (trios
+                  ? [...(u.itemNames ?? [])].sort().join("|") ===
+                    r.gear.join("|")
+                  : u.itemNames?.includes(r.gear[0])),
+            ),
+          );
+      }
+    }
+  }
+});
+test("the item stats URL restores the game window without local player names or searches", () => {
+  const path = dashboardPath({
+    page: 2,
+    titleView: "Item stats",
+    count: 0,
+    queue: 1100,
+  });
+  assert.equal(path, "/?view=awards&list=items&queue=ranked&games=0");
+  assert.equal(decodeRoute(path.slice(1)).titleView, "Item stats");
+});

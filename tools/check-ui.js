@@ -394,6 +394,52 @@ try {
   await q.selectOption("#compScope", "guides");
   await q.locator(".comp-summary[aria-expanded=false]").first().click();
   assert.equal(await q.locator(".comp-detail:visible").count(), 1);
+  await q.getByRole("button", { name: "Item stats", exact: true }).click();
+  assert.match(q.url(), /list=items/);
+  await q.locator(".kit-more").click();
+  assert.equal(await q.locator(".comp-entry").count(), 40);
+  await q.fill("#find", "jinx guinsoo");
+  const fieldY = (await q.locator("#find").boundingBox()).y;
+  assert(fieldY >= 0, "Focusing a scrolled-out item search clipped the field");
+  await q.locator('[data-kit="three"]').click();
+  assert.equal((await q.locator("#find").boundingBox()).y, fieldY);
+  const count = await q.locator(".comp-person strong").first().innerText();
+  const keys = await q
+    .locator(".comp-summary .gear")
+    .first()
+    .locator("img")
+    .evaluateAll((ns) => ns.map((n) => n.alt).sort());
+  assert.equal(keys.length, 3);
+  await q.locator("[data-kit-player]").first().click();
+  assert(
+    (await q.locator("dialog .pager").innerText()).endsWith("of " + count),
+  );
+  assert.deepEqual(
+    await q
+      .locator("dialog .game[open] .found-gear .gear img")
+      .evaluateAll((ns) => ns.map((n) => n.alt).sort()),
+    keys,
+  );
+  await q.keyboard.press("Escape");
+  await q.fill("#find", "");
+  for (const kind of ["artifacts", "radiants"]) {
+    await q.selectOption("#itemKind", kind);
+    assert(await q.locator(".kit-label").count());
+    assert.equal(
+      await q.evaluate(() => document.documentElement.scrollWidth),
+      390,
+    );
+  }
+  await q.selectOption("#compMin", "10");
+  await q.fill("#find", "nonsense");
+  await q.locator(".comp-clear").click();
+  assert.equal(await q.locator("#itemKind").inputValue(), "");
+  assert.equal(await q.locator("#compMin").inputValue(), "1");
+  await q.getByRole("button", { name: "Comp stats", exact: true }).click();
+  assert.equal(await q.locator("#compScope").inputValue(), "guides");
+  console.log(
+    "Exact item trio history, player samples, item types, and independent filters passed",
+  );
   await q.goBack();
   console.log(
     "Squad comp stats, individual match evidence, filter reset and PNG passed",

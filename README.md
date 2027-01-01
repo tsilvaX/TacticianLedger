@@ -56,6 +56,10 @@ The home page links to the latest session. Click a placement or highlight to ope
 
 ## Activity and rivalries
 
+**Awards → Item stats** groups recorded final boards by champion and item. Search for a champion and an item together, or filter by player, sample size, artifact or radiant. **Exact trios** requires all three items on the same champion. Copies count separately within the trio. A player's board contributes at most once to a given row, even when it has two copies of the champion. The table uses the current queue and game window. Unreported gear stays out of the results.
+
+Expand a result to compare friends and select a name to see their matching games with the holder highlighted. The **Boards** tab in a profile opens that player's item stats. These results describe your squad. Anvil uses the broader MetaTFT sample. The bundled TFT Academy item list supplies item categories and missing Data Dragon labels when `npm run data:guide` refreshes the guide.
+
 Open **Compare comps** on the leaderboard or **Awards → Comp stats**. Each recognized final board in the selected queue and game window contributes once. Two players in one lobby contribute two boards. Unrecognized boards stay out of these totals. Choose a player, require two or more players on a comp, set a minimum sample, or browse all active guides. Expand a comp to see recent finishes, newest first. A finish opens its recap and a player's name opens the matching games. Save PNG creates a local scorecard. The guide link opens Anvil with no required item.
 
 Search Awards by title, rule or holder. Standings on an exclusive title shows the contenders, score, tie resolution and qualifying games for the selected window. Open a player's game count to inspect those boards. Missing gold readings in bottom-four games disqualify that player from the gold title for that window.

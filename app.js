@@ -1,13 +1,14 @@
 import {
+  awardTabs,
   publicHandle,
   publicMid,
   decodeRoute,
   dashboardPath,
 } from "./routes.js";
 import { compLibrary } from "./builds.js";
+import { items, wearers } from "./equipment.js";
 import { formViews } from "./form.js";
 import { filters, bookmarks, historyControls, matchFilter } from "./history.js";
-import { items } from "./items.js";
 import {
   ladder,
   roomProgress,
@@ -286,6 +287,12 @@ const reports = formViews({
   hue: (p) => resident(p.id).color,
 });
 const builds = compLibrary({
+  gear,
+  viewEquipment: (index, row) =>
+    profile(index, 3, false, {
+      ...filters(),
+      focus: { gear: row.key, label: row.champion + " · " + row.label },
+    }),
   download: (row) =>
     downloadComp(
       row,
@@ -707,12 +714,15 @@ function titleGames(index, i) {
 function awardsView() {
   const exclusive = titleView === "Exclusive";
   const list = exclusive ? winners.exclusive : winners.shared;
-  return `<div class="segmented">${["Exclusive", "Shared", "Records", "Set 19 builds"].map((t) => `<button class="${t === titleView ? "active" : ""}" onclick="viewAwards('${t}')">${t === "Set 19 builds" ? "Comp stats" : t}</button>`).join("")}</div>
+  const showItems = titleView === "Item stats";
+  return `<div class="segmented award-tabs">${awardTabs.map((t) => `<button class="${t === titleView ? "active" : ""}" onclick="viewAwards('${t}')">${t === "Set 19 builds" ? "Comp stats" : t}</button>`).join("")}</div>
  ${
    titleView === "Records"
      ? views.recordBook(insights(), players)
-     : titleView === "Set 19 builds"
-       ? '<div id="buildLibrary">' + builds.controls(players) + "</div>"
+     : titleView === "Set 19 builds" || showItems
+       ? '<div id="buildLibrary">' +
+         builds.controls(players, showItems) +
+         "</div>"
        : awardLibrary(list, exclusive)
  }
  `;
@@ -1013,7 +1023,7 @@ function boards(p) {
   }
   return `<h3>Estimated builds</h3><div class="caption">Patch ${catalog.version} · Games / avg. place</div>
   ${list("builds", (c) => `<div>${guide(c)}<sub>${esc(c.style)}</sub></div>`)}
-  <h3>Most built</h3>${list("units", (id) => `<div>${portrait(id)}${esc(catalog.champions[id].name)}</div>`)}
+  <div class="holder-actions"><h3>Most built</h3><button onclick="openItems(${players.indexOf(p)})">Item stats ${icon("arrow-up-right")}</button></div>${list("units", (id) => `<div>${portrait(id)}${esc(catalog.champions[id].name)}</div>`)}
   <h3>3★ rerolls</h3>${list("rolls", (id) => `<div>${portrait(id)}${esc(catalog.champions[id].name)}</div>`)}
   <h3>Traits · 3+ units</h3>${list("traits", esc)}
   <details><summary>How boards are scored</summary><p>Builds are estimates based on final units and itemized carries. Reroll counts two low-cost three-stars, one with at least two items, or an itemized reroll guide carry. Riot doesn’t report shop clicks.</p></details>`;
@@ -1036,12 +1046,16 @@ function gear(u) {
     .map((id) => {
       const item = Object.hasOwn(items, id) ? items[id] : null;
       if (!item) return `<span title="${esc(id)}">◆</span>`;
-      return `<img loading="lazy" title="${esc(item[0])}" alt="${esc(item[0])}" src="https://ddragon.leagueoflegends.com/cdn/${catalog.patch}/img/tft-item/${encodeURIComponent(item[1])}" onerror="this.hidden=true">`;
+      const src = item[1]
+        ? `https://ddragon.leagueoflegends.com/cdn/${catalog.patch}/img/tft-item/${encodeURIComponent(item[1])}`
+        : `https://assets.tftacademy.com/items/${encodeURIComponent(id)}.webp`;
+      return `<img loading="lazy" title="${esc(item[0])}" alt="${esc(item[0])}" src="${src}" onerror="this.hidden=true">`;
     })
     .join("")}</span>`;
 }
 function gameDetails(player, g, inline = false) {
   const delta = player.lp?.get(g.mid);
+  const targets = !inline && wearers(g, profileHistory.focus?.gear);
   const mini = g.units
     .map((u) => portrait(championId(u.character_id), u.tier))
     .join("");
@@ -1049,7 +1063,7 @@ function gameDetails(player, g, inline = false) {
     .map((u) => {
       const id = championId(u.character_id);
       const label = esc(catalog.champions[id]?.name ?? u.character_id);
-      return `<span class="unit">${portrait(id, u.tier) || '<span class="unknown">' + u.tier + "★</span>"}<span>${label}</span>${gear(u)}</span>`;
+      return `<span class="unit${targets && targets.has(u) ? " found-gear" : ""}">${portrait(id, u.tier) || '<span class="unknown">' + u.tier + "★</span>"}<span>${label}</span>${gear(u)}</span>`;
     })
     .join("");
   const info = [
@@ -1095,6 +1109,8 @@ function paintProfileHistory() {
         .map((game) => gameDetails(player, game))
         .join("")
     : historyUI.empty(state);
+  if (state.focus?.gear && games.length)
+    rows.querySelector(".game").open = true;
   for (const button of rows.querySelectorAll("[data-shift]"))
     button.onclick = () => {
       state.offset += Number(button.dataset.shift) * PAGE_SIZE;
@@ -1948,6 +1964,13 @@ Object.assign(window, {
   openComps: () => {
     builds.reset();
     titleView = "Set 19 builds";
+    routePage(2);
+    $("#buildLibrary")?.scrollIntoView({ block: "nearest" });
+  },
+  openItems: (index) => {
+    builds.resetEquipment(players[index].id);
+    dialog.close();
+    titleView = "Item stats";
     routePage(2);
     $("#buildLibrary")?.scrollIntoView({ block: "nearest" });
   },

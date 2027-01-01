@@ -1,8 +1,14 @@
 import { squad } from "./stats.js";
 
 const pages = ["standings", "rivals", "awards", "activity", "sessions"];
-const awards = ["Exclusive", "Shared", "Records", "Set 19 builds"];
-const awardNames = ["exclusive", "shared", "records", "builds"];
+export const awardTabs = [
+  "Exclusive",
+  "Shared",
+  "Records",
+  "Set 19 builds",
+  "Item stats",
+];
+const awardNames = ["exclusive", "shared", "records", "builds", "items"];
 const tabs = ["titles", "boards", "stats", "history", "room"];
 const handles = ["thorns", "homeless", "oink", "kotori"];
 const queues = new Map([
@@ -41,7 +47,8 @@ export function decodeRoute(search) {
       ? pair
       : null;
   const tab = tabs.indexOf(q.get("tab"));
-  const titleView = awards[awardNames.indexOf(q.get("list"))] ?? awards[0];
+  const titleView =
+    awardTabs[awardNames.indexOf(q.get("list"))] ?? awardTabs[0];
   return {
     page,
     queue,
@@ -70,8 +77,8 @@ export function dashboardPath({
   const q = new URLSearchParams();
   if (page === 4) q.set("session", publicMid(sessionId) ?? "latest");
   else if (page > 0 && pages[page]) q.set("view", pages[page]);
-  if (page === 2 && awards.indexOf(titleView) > 0)
-    q.set("list", awardNames[awards.indexOf(titleView)]);
+  if (page === 2 && awardTabs.indexOf(titleView) > 0)
+    q.set("list", awardNames[awardTabs.indexOf(titleView)]);
   if (page === 1 && duel?.length === 2 && duel.every(publicHandle))
     q.set("pair", duel.map(publicHandle).join("."));
   if (page === 0 && publicHandle(player)) {

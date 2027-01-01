@@ -1,4 +1,4 @@
-import { items } from "./items.js";
+import { items, wore } from "./equipment.js";
 import { catalog } from "./catalog.js";
 import { championId } from "./titles.js";
 import { readJSON, remember } from "./storage.js";
@@ -95,11 +95,13 @@ export function matchFilter(state, saved) {
       if (!pair && !qualifies(game, state.outcome)) return false;
       if (
         state.focus &&
-        !(state.focus.mids
-          ? state.focus.mids.has(mid)
-          : player[state.focus.group]
-              ?.find((r) => r.key === state.focus.key)
-              ?.hits.includes(game))
+        !(state.focus.gear
+          ? wore(game, state.focus.gear)
+          : state.focus.mids
+            ? state.focus.mids.has(mid)
+            : player[state.focus.group]
+                ?.find((r) => r.key === state.focus.key)
+                ?.hits.includes(game))
       )
         return false;
       if (!words.length) return true;

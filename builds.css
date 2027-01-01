@@ -1,3 +1,8 @@
+/* Keep a short result set from pulling the search field down as the
+   viewport reaches the bottom of the page during a filter change. */
+#buildLibrary {
+  min-height: calc(100svh - 100px);
+}
 .comp-teaser,
 .comp-meta,
 .comp-tools,
@@ -62,6 +67,7 @@
   border-color: var(--lime);
 }
 .comp-tools .match-search input {
+  scroll-margin-block: 16px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -190,7 +196,7 @@
 .comp-player b {
   font-size: 16px;
 }
-.comp-player svg {
+.comp-player > svg {
   color: var(--lavender);
   width: 15px;
 }
@@ -330,7 +336,7 @@
   .comp-player .face {
     width: 25px;
   }
-  .comp-player svg {
+  .comp-player > svg {
     width: 13px;
   }
   .comp-places {
@@ -359,7 +365,7 @@
   .comp-table {
     border-radius: 14px;
   }
-  .comp-player svg {
+  .comp-player > svg {
     display: none;
   }
 }
@@ -395,5 +401,148 @@
 @media (prefers-reduced-motion: reduce) {
   .comp-summary > span > svg {
     transition: none;
+  }
+}
+
+/* Measured item results use the same game columns as the comp table. */
+@media (min-width: 901px) {
+  .item-tools ~ #library .comp-line {
+    grid-template-columns: minmax(0, 1.95fr) minmax(174px, 0.7fr) repeat(
+        4,
+        minmax(62px, 0.38fr)
+      );
+  }
+}
+.kit-switch,
+.kit-label > span,
+.kit-label .gear,
+.holder-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.game .unit.found-gear {
+  outline: 2px solid var(--lime);
+  outline-offset: 3px;
+  border-radius: 8px;
+  color: var(--lime);
+}
+.holder-actions {
+  justify-content: space-between;
+  margin-top: 18px;
+}
+.holder-actions h3 {
+  margin: 0;
+}
+.holder-actions button,
+.kit-more {
+  font-size: 14px;
+  color: var(--lavender);
+  padding: 10px 0;
+}
+.kit-more {
+  margin: 10px auto;
+}
+.kit-switch {
+  flex: none;
+  border-radius: 10px;
+  background: #161620;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #423e55;
+}
+.kit-switch button {
+  padding: 7px 12px;
+  font-size: 13px;
+  border-radius: 7px;
+}
+.kit-switch [aria-pressed="true"] {
+  background: #403658;
+  color: #f5efff;
+}
+.kit-label,
+.kit-name {
+  min-width: 0;
+}
+.kit-label > span {
+  margin-top: 4px;
+}
+.kit-label .gear {
+  gap: 3px;
+  min-height: 24px;
+}
+.kit-label .gear img {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+}
+.kit-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #c8bedb;
+  font: 550 14px DM;
+}
+.kit-detail span:first-child {
+  color: #ece6fa;
+}
+.history-tools button.history-focus {
+  min-height: 32px;
+  height: auto;
+  padding-block: 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 680px) {
+  .item-tools + .comp-meta {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .item-tools + .comp-meta #compTotal {
+    max-width: 90px;
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .item-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .item-tools .match-search {
+    grid-column: 1/-1;
+  }
+  .item-tools select {
+    width: 100%;
+  }
+  .kit-name {
+    font-size: 11px;
+  }
+  .kit-label .gear img {
+    width: 20px;
+    height: 20px;
+  }
+  .kit-label .gear {
+    min-height: 20px;
+  }
+  .kit-label .gear:has(img:nth-child(3)):not(:has(img[hidden])) + .kit-name {
+    display: none;
+  }
+  .kit-switch {
+    margin-left: auto;
+  }
+  .kit-switch button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .award-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+    justify-content: space-between;
+    align-items: stretch;
+    gap: 2px;
+  }
+  .award-tabs button {
+    justify-content: center;
+    padding-inline: 3px;
+    font-size: clamp(11px, 2.8vw, 13px);
   }
 }
