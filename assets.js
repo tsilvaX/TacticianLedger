@@ -1,4 +1,10 @@
 export const files = {
+  "/progress.css": "progress.css",
+  "/progress.js": "progress.js",
+  "/pivot.html": "pivot.html",
+  "/pivot.js": "pivot.js",
+  "/pivot-core.js": "pivot-core.js",
+  "/pivot.css": "pivot.css",
   "/guide.html": "guide.html",
   "/guide-layout.js": "guide-layout.js",
   "/guide.js": "guide.js",

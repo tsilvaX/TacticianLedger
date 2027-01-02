@@ -273,7 +273,7 @@ dialog:has(.profile-history) {
     gap: 6px;
   }
   .row .places::before {
-    content: "Last 5";
+    content: "Last " attr(data-count) " · newest first";
     font-size: 12px;
     font-weight: 700;
     color: var(--muted);

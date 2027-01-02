@@ -11,6 +11,7 @@ import { items, wearers } from "./equipment.js";
 import { holdings } from "./scouting.js";
 import { scoutingUI } from "./scouting-ui.js";
 import { fiveUI } from "./five-ui.js";
+import { progressViews, setMark } from "./progress.js";
 import { formViews } from "./form.js";
 import { boardView, placementBoard } from "./placement-board.js";
 import { filters, bookmarks, historyControls, matchFilter } from "./history.js";
@@ -240,7 +241,7 @@ function podiums() {
     .map((group, i) => {
       const [symbol, title] = podiumNames[i],
         p = group[0];
-      return `<div class="pod-winner podium${i}"><button ${p ? `onclick="openRoom(${p.index})"` : "disabled"}>
+      return `<div class="pod-winner podium${i}"><button ${p ? `onclick="podiumPlayer(${p.index})"` : "disabled"}>
       ${p ? avatar(p) : icon("user-round")}<span><span>${icon(symbol)}${title}</span>
       <b>${p ? name(p) : "—"}</b><sub>${p ? esc(p.label) : "No results"}</sub></span></button>
       <button class="pod-history" title="${title} history" aria-label="${title} history" onclick="podiumHistory(${i})">${icon("history")}</button></div>`;
@@ -255,7 +256,7 @@ function podiums() {
       <div class="steps">${[1, 0, 2]
         .map((j) => {
           const p = group[j];
-          return `<button class="step s${j}" ${p ? `onclick="openRoom(${p.index})" aria-label="${j + 1}. ${esc(p.id)}, ${esc(p.label)}. Visit room"` : "disabled"}>
+          return `<button class="step s${j}" ${p ? `onclick="podiumPlayer(${p.index})" aria-label="${j + 1}. ${esc(p.id)}, ${esc(p.label)}. Match history"` : "disabled"}>
           <span class="ontop">${p ? mascot(p.id, false, rooms[p.index].look) : icon("user-round")}</span>
           <span class="plinth">${i === 0 && p ? crest(crew[p.index].rating) : ""}<span>${j + 1}</span>${p ? views.movement(p, j, chron.timeline[1], i) : ""}</span>
           <strong class="${p?.id.split("#")[0].length > 13 ? "long-name" : ""}">${p ? name(p) : "—"}</strong>
@@ -358,6 +359,7 @@ const five = fiveUI({
       .join(" · "),
   }),
 });
+const progress = progressViews({ icon, name, esc, dateLabel });
 const reports = formViews({
   icon,
   name,
@@ -658,7 +660,10 @@ function renderPage() {
       .join("") +
     "<button onclick=\"location.href='/anvil'\">" +
     icon("anvil") +
-    "<span>Anvil</span></button>";
+    "<span>Anvil</span></button>" +
+    "<button onclick=\"location.href='/pivot'\">" +
+    icon("shuffle") +
+    "<span>Pivot</span></button>";
   if (page === 4) {
     const group = findSession(groupList, sessionId);
     currentSession = group ? recap(group) : null;
@@ -787,6 +792,13 @@ function sortedPlayers() {
 }
 function table() {
   const rows = sortedPlayers();
+  const latestCount = count === 5 || count === 10 ? count : 20;
+  const lobbies = new Map();
+  for (const p of rows)
+    for (const g of p.games.slice(0, 20)) {
+      if (!lobbies.has(g.mid)) lobbies.set(g.mid, []);
+      lobbies.get(g.mid).push({ p, place: g.placement });
+    }
   const cell = (p, label, value, outcome) => {
     const i = players.indexOf(p);
     const action = outcome
@@ -812,21 +824,40 @@ function table() {
       : "chevrons-up-down";
     return `<button data-order="${key}" aria-label="${title}${active ? ", sorted " + order : ""}" onclick="order(this.dataset.order)"><span>${label}</span>${icon(arrow)}</button>`;
   };
-  return `<div class="panel"><div class="row heading"><span>#</span><span>Tactician</span><span>Titles</span>${head("Avg.<span class=long> place</span>", "avg")}${head("Top 4", 9)}${head("Win %", 0)}<span>Last 5</span><span title="Visit room"></span></div>${rows
+  return `<div class="panel overview"><div class="row heading"><span>#</span><span>Tactician</span><span>Titles</span>${head("Avg.<span class=long> place</span>", "avg")}${head("Top 4", 9)}${head("Win %", 0)}<span>Last ${latestCount} · newest first</span><span title="Visit room"></span></div>${rows
     .map(
       (p, i) =>
-        `<div class="row player" onclick="profile(${players.indexOf(p)})"><span class="rank">${i + 1}</span><button class="who" aria-label="Visit ${esc(p.id)} room">${avatar(p)}<span>${name(p)}<sub>#${esc(p.id.split("#")[1])} · ${p.n} games</sub></span></button><div class="stack">${titleStack(p)}</div>${cell(p, "Avg. place", p.avg.toFixed(2))}${cell(p, "Top 4", fmt(p, 9), "top")}${cell(p, "Win rate", fmt(p, 0), "wins")}<div class="places">${p.games
-          .slice(0, 5)
+        `<div class="row player" onclick="profile(${players.indexOf(p)},3)"><span class="rank">${i + 1}</span><button class="who" aria-label="Match history for ${esc(p.id)}">${avatar(p)}<span>${name(p)}<sub>#${esc(p.id.split("#")[1])} · ${p.n} games</sub>${p.rating ? '<sub class="row-rating">' + esc(p.rating.label) + "</sub>" : ""}${sample ? "" : progress.badge(p, crew)}</span></button><div class="stack">${titleStack(p)}</div>${cell(p, "Avg. place", p.avg.toFixed(2))}${cell(p, "Top 4", fmt(p, 9), "top")}${cell(p, "Win rate", fmt(p, 0), "wins")}<div class="places" data-count="${latestCount}" role="group" aria-label="Last ${latestCount} games, newest first">${p.games
+          .slice(0, 20)
           .map((g, slot) => {
-            const label = `${name(p)} · #${g.placement} · ${esc(compName(g))} · ${gameMeta(g)}`;
-            return `<button class="place r${g.placement}" title="${label}" aria-label="Open match for ${label}" onclick="event.stopPropagation();recentMatch(${players.indexOf(p)},${slot})">${g.placement}</button>`;
+            const delta = p.lp.get(g.mid);
+            const others = lobbies
+              .get(g.mid)
+              .filter((e) => e.p !== p)
+              .map((e) => name(e.p) + " #" + e.place);
+            const label = `${name(p)} · #${g.placement} · ${esc(compName(g))} · ${gameMeta(g)}${delta == null ? "" : " · " + signed(delta) + " LP"}${others.length ? " · " + others.join(" · ") : ""}`;
+            return `<button ${others.length ? 'data-lobby="' + esc(g.mid) + '"' : ""} class="place r${g.placement}" title="${label}" aria-label="Open match for ${label}" onclick="event.stopPropagation();recentMatch(${players.indexOf(p)},${slot})">${g.placement}</button>`;
           })
-          .join("")}</div>${icon("door-open")}</div>`,
+          .join(
+            "",
+          )}</div><button class="visit-room" title="Visit room" aria-label="Visit ${esc(p.id)} room" onclick="event.stopPropagation();profile(${players.indexOf(p)},4)">${icon("door-open")}</button></div>`,
     )
     .join(
       "",
     )}${sample ? "" : roster.map((p, index) => (players.some((x) => x.id === p.id) ? "" : `<button class="row player waiting" onclick="openRoom(${index})"><span class="rank">–</span><div class="who">${avatar(p)}<div>${name(p)}<sub>#${esc(p.id.split("#")[1])} · 0 games</sub></div></div><span class="empty">${p.games.length ? "No games in this selection" : "No Set 19 games yet"}</span>${icon("door-open")}</button>`)).join("")}</div>`;
 }
+function highlightLobby(e) {
+  const el = e.target.closest(".places [data-lobby]");
+  if (!el) return;
+  const panel = el.closest(".overview");
+  const active = e.type === "pointerover" || e.type === "focusin";
+  for (const cell of panel.querySelectorAll("[data-lobby]")) {
+    if (cell.dataset.lobby === el.dataset.lobby)
+      cell.classList.toggle("same-lobby", active);
+  }
+}
+for (const event of ["pointerover", "pointerout", "focusin", "focusout"])
+  document.addEventListener(event, highlightLobby);
 const timeLabel = new Intl.DateTimeFormat([], {
   hour: "numeric",
   minute: "2-digit",
@@ -1102,7 +1133,12 @@ function modal(title, html) {
   dialog.scrollTop = 0;
   motion.mount();
 }
-function openRoom(index) {
+function podiumPlayer(index) {
+  const i = players.findIndex((p) => p.index === index);
+  if (i >= 0) profile(i, 3);
+  else openRoom(index, 3);
+}
+function openRoom(index, tab = 4) {
   const p = crew[index];
   if (!p) return;
   let i = players.findIndex((x) => x.id === p.id);
@@ -1113,7 +1149,7 @@ function openRoom(index) {
     writeRoute();
     i = players.findIndex((x) => x.id === p.id);
   }
-  if (i >= 0) return profile(i);
+  if (i >= 0) return profile(i, tab);
   modal(
     esc(p.id),
     roomView({ ...p, index, titles: [], units: [], builds: [], n: 0 }, -1),
@@ -1198,7 +1234,7 @@ function profile(i, tab = 4, expand = false, historyState = filters()) {
     () => boards(p),
     () => reports.form(p, crew[p.index].games, queue, count, i) + metrics(p),
     () =>
-      `<div class="profile-history">${historyUI.toolbar(historyState)}<div class="history-rows"></div></div>`,
+      `<div class="profile-history">${progress.panel(p, crew, historyState, sample)}${historyState.run ? `<button class="current-run">${esc(progress.scope(p, crew, historyState).label)} · All queues ${icon("x")}</button>` : ""}${historyUI.toolbar(historyState)}<div class="history-rows"></div></div>`,
     () => roomView(p, i),
   ];
   modal(
@@ -1212,6 +1248,45 @@ function profile(i, tab = 4, expand = false, historyState = filters()) {
   openProfile = { id: p.id, tab };
   if (tab === 3) {
     profileHistory = historyState;
+    const runList = dialog.querySelector(".run-list");
+    runList.ontoggle = () => {
+      historyState.expanded = runList.open;
+    };
+    dialog.querySelector(".climb").onclick = (e) => {
+      const mark = e.target.closest(".set-mark,.clear-mark");
+      if (mark && !sample) {
+        setMark(p, crew, mark.classList.contains("set-mark"));
+        const panel = $("#standings .overview");
+        if (panel) panel.outerHTML = table();
+        profile(
+          i,
+          3,
+          false,
+          historyState.run === "checkpoint"
+            ? filters()
+            : { ...historyState, seen: false },
+        );
+        return;
+      }
+      const group = e.target.closest("[data-group]")?.dataset.group;
+      if (group) {
+        historyState.friends = group === "friends";
+        for (const btn of runList.querySelectorAll("[data-group]"))
+          btn.setAttribute("aria-pressed", btn.dataset.group === group);
+        for (const body of runList.querySelectorAll("[data-split]"))
+          body.hidden = body.dataset.split !== group;
+        return;
+      }
+      const target = e.target.closest("[data-run]");
+      if (target)
+        profile(i, 3, false, {
+          ...filters(),
+          run: target.dataset.run,
+          friends: historyState.friends,
+        });
+    };
+    const clear = dialog.querySelector(".current-run");
+    if (clear) clear.onclick = () => profile(i, 3);
     const focus = historyState.focus;
     if (focus?.race != null) {
       const [candidate] = titleRace([p], focus.race);
@@ -1223,6 +1298,11 @@ function profile(i, tab = 4, expand = false, historyState = filters()) {
       paintProfileHistory,
     );
     paintProfileHistory();
+    if (!historyState.seen && !historyState.focus) {
+      const first = dialog.querySelector(".game");
+      if (first) first.open = true;
+    }
+    historyState.seen = true;
   }
 }
 function titleList(p, i, expand) {
@@ -1355,14 +1435,18 @@ function paintProfileHistory() {
   const player = players.find((p) => p.id === openProfile.id);
   const state = profileHistory;
   const keep = matchFilter(state, savedGames());
-  const games = player.games.filter((game) =>
+  const source = state.run
+    ? progress.scope(player, crew, state).games.map(analyzed)
+    : player.games;
+  const games = source.filter((game) =>
     keep({ mid: game.mid, entries: [{ player, game }] }),
   );
   if (state.offset >= games.length) state.offset = 0;
   const end = Math.min(state.offset + PAGE_SIZE, games.length);
   const rows = root.querySelector(".history-rows");
   rows.innerHTML = games.length
-    ? pager(state.offset, end, games.length) +
+    ? progress.summary(games, player) +
+      pager(state.offset, end, games.length) +
       games
         .slice(state.offset, end)
         .map((game) => gameDetails(player, game))
@@ -2329,6 +2413,7 @@ Object.assign(window, {
   showPlacements: (index, outcome) =>
     profile(index, 3, false, { ...filters(), outcome }),
   profile,
+  podiumPlayer,
   openRoom,
   equip,
   goStage,

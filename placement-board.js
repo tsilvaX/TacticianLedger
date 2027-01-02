@@ -214,7 +214,7 @@ export function boardView({
           `<button class="place r${g.placement}${ahead ? " ahead" : ""}" aria-label="${label}" tabindex="-1" aria-pressed="false" data-row="${y}" data-slot="${i}">${g.placement}</button>`,
         );
       }
-      return `<div class="sheet-line sheet-player"><button class="sheet-person" data-profile="${r.index}" title="Placement stats for ${esc(p.id)}">${avatar(p)}<span><b>${name(p)}</b><sub>${streak || s.n + " " + (s.n === 1 ? "game" : "games")}</sub></span></button>
+      return `<div class="sheet-line sheet-player"><button class="sheet-person" data-profile="${r.index}" title="Match history for ${esc(p.id)}">${avatar(p)}<span><b>${name(p)}</b><sub>${streak || s.n + " " + (s.n === 1 ? "game" : "games")}</sub></span></button>
      <div class="sheet-cells">${slots.join("")}</div>${summary(r)}</div>`;
     }
     const visible = new Map();
@@ -259,7 +259,7 @@ export function boardView({
     body.addEventListener("focusin", inspect);
     body.onclick = (e) => {
       const person = e.target.closest("[data-profile]");
-      if (person) return profile(+person.dataset.profile, 2);
+      if (person) return profile(+person.dataset.profile, 3);
       const cell = e.target.closest("[data-slot]");
       if (cell) {
         select(cell);

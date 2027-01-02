@@ -2,6 +2,16 @@
 
 Set 19 TFT stats for a small NA squad. Run on Node 24 with `npm ci` and `npm start`. Open http://127.0.0.1:3000. Run `npm test` for scoring, migration and data checks. With the local server running, `node tools/check-ui.js` checks history migration, paging and bedroom controls against an isolated fixture. Set `CHROMIUM_PATH` if your Chromium executable is outside `/usr/bin/chromium`. `npm run build` creates static assets in dist. Vercel also serves api/sync.js and api/refresh.js.
 
+## Pivot
+
+Open `/pivot` from the dashboard to plan a roll-down. Enter copies on your board and bench with a click (+1), Shift-click (+3), or right-click (−1). Press / to search for a unit and Enter to add it. Use **Contested** to flag opponents’ units. The app reads TFT Academy boards from the existing guide catalog with a timestamped fallback. All planning after loading runs locally. The plan survives reloads in the same tab.
+
+**Most held** sorts by matching board slots, matching core slots, fewer disputed purchases, Academy tier and publication order. **Least gold** sorts by remaining unit cost. **Hide contested** excludes comps with outstanding purchases of flagged units. Pick a comp to pin it. Pick a backup to see the minimum missing copies shared by both lists. Switch between them with ⇄. Anvil opens the selected comp in a separate tab.
+
+**Field** budgets one copy per slot. **Core** upgrades the carry, holders with at least two guide items and units with published alternatives up to two stars where recommended. **Guide** follows the board’s exact stars. Change one unit’s star menu or choose **Later** to omit its cost until you need it. Repeated slots contribute separately. Zero-cost objects and optional level additions are excluded. The budget assumes standard two-gold rolls and covers purchases only. Allow for leveling and interest before entering spendable gold. Buy buttons and **Roll −2** debit that amount. Inventory edits do not move gold. Undo reverses actions in this page session. Unit availability, shop odds and automatic combines are outside the calculation.
+
+Run `node tools/check-progress.js` with the dev server running to exercise both player history and Pivot, including mobile screens, changing matches and restored plans.
+
 ## Anvil
 
 Open `/anvil` for the standalone Set 19 item guide. The dashboard links to it without starting a second history sync. Pin a comp, choose Artifacts or Radiant, then click up to four items or press / and paste comma-separated names. Selecting a board unit locks the comparison. The trio panel can inspect another holder independently. Press 1–4 to inspect an offer and Escape to clear. Standard builds removes the required item. Fewest swaps compares exact item counts with the Academy board.
@@ -68,7 +78,13 @@ Manage squad shows the latest match and this tab's most recent check per player.
 
 Connect a private Vercel Blob store via BLOB_READ_WRITE_TOKEN and configure a random CRON_SECRET in production. Only the four default NA profiles can populate the store. A successful sync merges provider data with the seed and saved history, with one object per player and conditional writes. Private storage holds the archive behind the server. The dashboard and the public match summaries returned by /api/sync remain public. No browser uploads are accepted. The daily Vercel cron targets /api/refresh at 08:20 UTC. Without storage the browser still keeps its own archive.
 
-Choose any Last 5 placement for the full squad recap, or open History to search for player names, items, units, traits, estimated builds, patches or match IDs. Search words and placement filters must match one board. Bookmarks are local to this browser, respect the selected queue and game limit, and stay separate from the demo. In a profile, click the game count in Boards for the exact matching games. History renders twelve games per page.
+The Overview shows up to 20 placements per player within the selected window, newest first. Hover or focus a placement to spot friends in the same lobby. Choose a result for the full squad recap. Select a name for History with the latest board open, or use the door for the room.
+
+**Sessions & friends** covers the full saved set across queues. A personal session ends after more than 90 minutes between a finish and the next game. Peak measures the largest cumulative ranked LP gain from the session start. Incomplete ranked readings suppress totals. Pick a session or friend to filter the history and recompute placement, wins, top four and LP. With squad counts a shared lobby once even when several friends played. Without squad means no match ID shared with the saved roster.
+
+Use **Set checkpoint** to mark the most recent saved match for a player on this device. The overview shows new results from across all queues. Select the checkpoint inside History to open only newer games. Loading older archive pages does not move this boundary.
+
+Open History to search for player names, items, units, traits, estimated builds, patches or match IDs. Search words and placement filters must match one board. Bookmarks are local to this browser, respect the selected queue and game limit, and stay separate from the demo. In a profile, click the game count in Boards for the exact matching games. History renders twelve games per page.
 
 The leaderboard shows solo and shared lobbies. Filter by player or shared games, then expand a player's row for the final units, costs, stars and available items. Save a match recap as a PNG directly in your browser. Head to head shows the selected pair's shared games. Manage squad supports local Riot Match V1 JSON imports and a separate demo.
 

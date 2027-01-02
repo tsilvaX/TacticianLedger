@@ -2,7 +2,10 @@
   "framework": null,
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "rewrites": [{ "source": "/anvil", "destination": "/guide.html" }],
+  "rewrites": [
+    { "source": "/anvil", "destination": "/guide.html" },
+    { "source": "/pivot", "destination": "/pivot.html" }
+  ],
   "crons": [
     {
       "path": "/api/refresh",

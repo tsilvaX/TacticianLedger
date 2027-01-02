@@ -20,6 +20,7 @@ createServer(async (req, res) => {
       res.statusCode = status;
       return json(body);
     }
+    if (pathname === "/pivot") return res.end(await readFile("pivot.html"));
     if (pathname === "/anvil") return res.end(await readFile("guide.html"));
     const id = pathname.match(/^\/guide-data\/(\w+)\.json$/)?.[1];
     if (id) {

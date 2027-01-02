@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#10141c" />
+    <title>Pivot · Tactician Ledger</title>
+    <link rel="preconnect" href="https://assets.tftacademy.com" />
+    <link
+      rel="preload"
+      href="/dm-sans.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="/pivot.css" />
+    <script type="module" src="/pivot.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <a class="brand" href="/" aria-label="Tactician Ledger home"
+          ><svg viewBox="0 0 24 24">
+            <path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" /></svg
+          ><b>Tactician Ledger</b></a
+        >
+        <nav>
+          <a href="/">Dashboard</a><a href="/anvil">Anvil</a>
+          <h1>
+            <svg viewBox="0 0 24 24">
+              <path
+                d="M3 6h3c5 0 6 12 12 12h3m-4-4 4 4-4 4M3 18h3c2 0 3-2 4-4m4-6c1-1 2-2 4-2h3m-4-4 4 4-4 4"
+              /></svg
+            >Pivot
+          </h1>
+        </nav>
+        <button id="source" title="How Pivot works">TFT Academy</button>
+        <button id="undo" disabled title="Undo last change (Ctrl + Z)">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 12a9 9 0 1 1 3 6.7M3 4v8h8" /></svg
+          >Undo
+        </button>
+        <button id="reset" disabled>New game</button>
+      </div>
+    </header>
+    <p id="notice" role="status">Loading TFT Academy boards…</p>
+    <div id="mobile" hidden>
+      <button data-page="0">Units</button><button data-page="1">Comps</button
+      ><button data-page="2">Buy list</button>
+    </div>
+    <main hidden data-page="0">
+      <section id="bench">
+        <div class="section-head">
+          <h2>Board & bench</h2>
+          <div class="switch" id="tool">
+            <button data-mode="owned" aria-pressed="true">Owned</button
+            ><button data-mode="contested" aria-pressed="false">
+              Contested
+            </button>
+          </div>
+        </div>
+        <div class="tray" id="tray"></div>
+        <div class="search-row">
+          <label class="search"
+            ><svg viewBox="0 0 24 24">
+              <circle cx="10" cy="10" r="7" />
+              <path d="m15 15 6 6" /></svg
+            ><input
+              id="find"
+              type="search"
+              placeholder="Find a unit"
+              aria-label="Find a unit"
+              autocomplete="off"
+            /><kbd>/</kbd></label
+          >
+          <div
+            id="costs"
+            class="switch"
+            role="group"
+            aria-label="Filter units by gold cost"
+          ></div>
+        </div>
+        <div class="hint" id="hint"></div>
+        <div id="pool" class="scroll"></div>
+      </section>
+      <section id="lines">
+        <div class="section-head">
+          <h2>Comps <small id="total"></small></h2>
+          <label class="checkbox"
+            ><input id="avoid" type="checkbox" />Hide contested</label
+          >
+        </div>
+        <div class="search-row">
+          <label class="search"
+            ><svg viewBox="0 0 24 24">
+              <circle cx="10" cy="10" r="7" />
+              <path d="m15 15 6 6" /></svg
+            ><input
+              id="query"
+              type="search"
+              aria-label="Find comps"
+              placeholder="Comp, unit or style"
+              autocomplete="off"
+          /></label>
+          <select id="sort" aria-label="Sort comps">
+            <option value="fit">Most held</option>
+            <option value="cost">Least gold</option>
+            <option value="tier">Guide tier</option>
+          </select>
+        </div>
+        <div class="line-key">
+          <span><i></i>Owned</span><span><i></i>Contested</span
+          ><span>Held / slots</span><span>Buy</span>
+        </div>
+        <div class="scroll" id="matches"></div>
+      </section>
+      <section id="list">
+        <div class="section-head">
+          <h2>Buy list</h2>
+          <button id="follow" title="Follow the top comp as your board changes">
+            Auto</button
+          ><a id="open-anvil" target="_blank" rel="noopener" href="/anvil"
+            >Anvil ↗</a
+          >
+        </div>
+        <div id="selected"></div>
+        <div class="switch" id="goal" role="group" aria-label="Shopping target">
+          <button data-goal="field">Field 1★</button
+          ><button data-goal="core">Core 2★</button
+          ><button data-goal="guide">Guide ★</button>
+        </div>
+        <div class="budget">
+          <label
+            >Spendable gold<input
+              id="gold"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              max="999"
+              placeholder="—"
+          /></label>
+          <button id="roll" disabled title="Subtract one standard shop refresh">
+            Roll −2
+          </button>
+          <div id="cash" aria-live="polite"></div>
+        </div>
+        <div id="no-plan" class="empty" hidden>
+          No matching board. Change the comp filters to show a buy list.
+        </div>
+        <div class="scroll" id="shopping"></div>
+        <div class="backup">
+          <div>
+            <label for="backup">Backup</label
+            ><select id="backup"></select
+            ><button
+              id="swap"
+              title="Switch to backup comp"
+              aria-label="Switch to backup comp"
+            >
+              ⇄
+            </button>
+          </div>
+          <div id="shared"></div>
+        </div>
+      </section>
+    </main>
+    <dialog>
+      <form method="dialog">
+        <h2>How Pivot works</h2>
+        <button>Close</button>
+      </form>
+      <p id="stamp"></p>
+      <h3>Board & bench</h3>
+      <p>
+        Count copies anywhere you own them. Click once for a single, Shift-click
+        for three, right-click to remove one. On mobile, tap a unit in the tray
+        to remove one. Press / to search, Enter to add the first match and Ctrl
+        + Z to undo. Use Contested to flag units other players are holding.
+      </p>
+      <h3>Comp order</h3>
+      <p>
+        Most held sorts by matching slots, then matching core slots, fewer
+        contested needs and Academy tier. Each slot counts once, even on upgrade
+        targets. Color marks show your own inputs. Hide contested skips boards
+        that still need those units.
+      </p>
+      <h3>Buy list</h3>
+      <p>
+        Choose a comp to pin it. Field counts one copy per slot. Core upgrades
+        the carry, units with at least two items and units with alternate builds
+        to 2★ where the guide calls for it. Guide follows the published stars.
+        Use the star menu on a unit to set its own target. Later keeps that unit
+        on the board and excludes it from purchases. Changing the group target
+        resets this board’s custom targets. A 2★ takes three copies and a 3★
+        takes nine.
+      </p>
+      <p>
+        Only costed slots on the main guide board count. Extra level
+        suggestions, special objects, shop odds, access requirements and
+        automatic combines aren’t modeled. Check alternate forms and duplicate
+        slots in Anvil.
+      </p>
+      <p>
+        Enter gold you can spend after reserving XP and interest. Buys here
+        subtract from that amount. The unit grid only corrects your inventory.
+        The roll count assumes two gold per refresh after buying every missing
+        copy. Press Roll −2 to track a standard refresh, or adjust your
+        spendable gold directly.
+      </p>
+      <p>
+        Choose a backup to see which purchases count toward both targets. Auto
+        uses the next listed comp. Your plan stays in this browser tab until New
+        game or you close the tab.
+      </p>
+    </dialog>
+  </body>
+</html>
