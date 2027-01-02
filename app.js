@@ -25,11 +25,13 @@ import {
 } from "./league.js";
 import { makeViews, crest } from "./social.js";
 import { sessions, recap, findSession, linkable } from "./sessions.js";
+import { bingoView } from "./bingo-view.js";
 import { sessionViews } from "./session-view.js";
 import {
   downloadComp,
   downloadRecap,
   downloadSession,
+  downloadBingo,
   downloadStandings,
 } from "./recap.js";
 import {
@@ -152,6 +154,8 @@ const pins = migratePins(
 remember("titles", JSON.stringify(pins));
 const initialRoute = decodeRoute(location.search);
 let sessionId = initialRoute.sessionId,
+  bingo = initialRoute.bingo,
+  through = initialRoute.through,
   pendingPair = initialRoute.duel,
   groupList,
   currentSession;
@@ -506,6 +510,30 @@ const reviews = reviewUI({
   isDemo: () => sample,
 });
 const views = makeViews({ esc, avatar, icon, name, dateLabel, chip, compName });
+const bingoUI = bingoView({
+  icon,
+  name,
+  esc,
+  avatar,
+  chip,
+  openRound,
+  gameMeta,
+  openRecord(index, first) {
+    const group = groupList[index];
+    if (!group) return;
+    sessionId = group.id;
+    through = group.rounds[first - 1]?.mid ?? null;
+    bingoUI.reset();
+    draw();
+    writeRoute(true);
+    $("#bingo").scrollIntoView({ block: "start" });
+  },
+  setThrough(mid) {
+    through = mid;
+    if (mid) sessionId = currentSession.id;
+    writeRoute();
+  },
+});
 const sessionUI = sessionViews({
   avatar,
   name,
@@ -598,6 +626,7 @@ function scoreRange() {
   if (page === 1 && a === b) b = 1;
 }
 function renderPage() {
+  bingoUI.pause();
   sheet.unmount();
   document.title = tabs[page] + " · Tactician Ledger";
   $("nav").innerHTML =
@@ -633,7 +662,10 @@ function renderPage() {
       rooms,
       sample,
       syncing,
+      bingo,
     );
+    if (bingo)
+      bingoUI.mount($("#bingo"), currentSession, through, sample, groupList);
     renderSync();
     motion.mount();
     return;
@@ -1051,6 +1083,7 @@ function metrics(x, y) {
     .join("");
 }
 function modal(title, html) {
+  bingoUI.pause();
   openProfile = null;
   dialog.innerHTML =
     "<article><h2>" +
@@ -1961,12 +1994,26 @@ function writeRoute(push = false) {
     build: sample ? null : builds.selection(titleView),
     scout: sample || titleView !== "Scouting" ? null : scouting.selection(),
     sessionId: sample ? null : session,
+    bingo,
+    through: !sample && session ? through : null,
     duel: sample ? null : [players[a], players[b]],
   });
   if (path === location.pathname + location.search + location.hash) return;
   history[push ? "pushState" : "replaceState"](null, "", path);
 }
-function routePage(i) {
+function switchBingo(show) {
+  if (bingo === show) return;
+  bingo = show;
+  through = null;
+  bingoUI.reset();
+  renderPage();
+  writeRoute(true);
+  $('.session-switch [aria-pressed="true"]')?.focus({ preventScroll: true });
+}
+function routePage(i, showBingo = false) {
+  bingo = showBingo;
+  through = null;
+  bingoUI.reset();
   const change = page !== i;
   if (change && page === 2) builds.restore();
   page = i;
@@ -1980,6 +2027,8 @@ function pickSession(index) {
   const group = groupList[index];
   if (!group) return;
   sessionId = group.id;
+  through = null;
+  bingoUI.reset();
   draw();
   writeRoute();
 }
@@ -2022,6 +2071,9 @@ window.addEventListener("popstate", () => {
   standingsView = route.standingsView;
   sheet.reset();
   sessionId = route.sessionId;
+  bingo = route.bingo;
+  through = route.through;
+  bingoUI.reset();
   pendingPair = route.duel;
   count = route.count;
   queue = route.queue;
@@ -2038,10 +2090,16 @@ function copyProfile(index, tab, button) {
   return copyUrl(new URL(path, location.origin), button);
 }
 async function copyGameLink(kind, button) {
+  bingoUI.pause();
   const url = new URL("/", location.origin);
   const mid = kind === "session" ? currentSession.id : modalEntries.mid;
   if (!publicMid(mid)) return;
   url.searchParams.set(kind, mid);
+  if (kind === "session" && bingo) {
+    url.searchParams.set("bingo", "1");
+    if (through && currentSession.rounds.some((r) => r.mid === through))
+      url.searchParams.set("through", through);
+  }
   return copyUrl(url, button);
 }
 async function copyUrl(url, button) {
@@ -2094,6 +2152,7 @@ function openSessionFromList(button) {
   );
   if (index < 0) return browseSessions();
   dialog.close();
+  if (["bingo", "near"].includes(archiveView.mode)) bingo = true;
   pickSession(index);
   window.scrollTo(0, 0);
 }
@@ -2206,7 +2265,14 @@ Object.assign(window, {
   pickSession,
   browseSessions,
   openSessionFromList,
-  saveSession: () => downloadSession(currentSession, sample),
+  openBingo: () => routePage(4, true),
+  switchBingo,
+  saveSession: () => {
+    bingoUI.pause();
+    return bingo
+      ? downloadBingo(bingoUI.shown(), sample)
+      : downloadSession(currentSession, sample);
+  },
   openStory: (i) => showMatch(chron.events[i].match),
   sharedBoard: (i) => {
     const x = players[a],

@@ -1,3 +1,4 @@
+import { bingoSummary } from "./bingo.js";
 import { matchHistory, squad } from "./stats.js";
 import { ladder, when, nick, signed } from "./league.js";
 import { board } from "./titles.js";
@@ -32,6 +33,16 @@ export function sessions(crew) {
   return groups.map(summarize).sort((a, b) => b.end - a.end);
 }
 
+export function sessionThrough(group, end) {
+  if (end === group.rounds.length) return group;
+  const rounds = group.rounds.slice(0, end);
+  return summarize({
+    id: group.id,
+    start: group.start,
+    end: Math.max(...rounds.at(-1).entries.map((e) => when(e.game))),
+    rounds,
+  });
+}
 function summarize(group) {
   const rows = new Map();
   let wins = 0;
@@ -207,6 +218,11 @@ export function sessionArchive(groups, ids = [], mode = "all") {
   let games = 0,
     wins = 0;
   for (const [index, group] of groups.entries()) {
+    if (mode === "bingo" && !bingoSummary(group).lines) continue;
+    if (mode === "near") {
+      const card = bingoSummary(group);
+      if (card.lines || !card.near) continue;
+    }
     if (mode === "long" && group.rounds.length < 3) continue;
     if (mode === "wins" && !group.wins) continue;
     if (

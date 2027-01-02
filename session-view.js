@@ -1,3 +1,4 @@
+import { bingoSummary } from "./bingo.js";
 import {
   sessionArchive,
   sessionDate,
@@ -25,10 +26,14 @@ export function sessionViews({
       .join("")}</span>`;
   function peek(s) {
     if (!s) return "";
-    return `<button class="last-session" onclick="go(4)">
+    const card = bingoSummary(s);
+    return `<div class="night-links"><button class="last-session" onclick="go(4)">
       ${faces(s)}<span><strong>Last squad session</strong><sub>${date(s)} · ${gameCount(s.rounds.length)}</sub></span>
       <span class="session-tease">${s.wins} ${s.wins === 1 ? "win" : "wins"} ${icon("chevron-right")}</span>
-    </button>`;
+    </button>
+    <button class="bingo-tease" onclick="openBingo()">
+       ${icon("grid-2x2")}<span>Squad bingo<sub>${card.filled}/16 squares · ${card.lines} ${card.lines === 1 ? "line" : "lines"}</sub></span>${icon("chevron-right")}
+    </button></div>`;
   }
 
   function heroes(s, rooms) {
@@ -108,20 +113,32 @@ export function sessionViews({
     </div>`;
   }
 
-  function page(groups, s, rooms, sample, syncing) {
+  function page(groups, s, rooms, sample, syncing, bingo) {
     if (!s)
       return `<section><h1>Squad sessions<em>.</em></h1></section><div id="syncBar" class="sources" role="status"></div><p>${syncing ? "Checking shared games…" : groups.length ? "This session is missing from your squad’s history." : "Sessions appear when two or more players share a lobby."}</p>${groups.length ? '<button class="more" onclick="pickSession(0)">Latest session</button>' : ""}`;
     const index = groups.findIndex((g) => g.id === s.id);
-    return `<div class="session-actions">
+    const card = bingoSummary(s);
+    const controls = `<div class="session-actions">
       <button class="session-nav" aria-label="Older session" onclick="pickSession(${index + 1})" ${index === groups.length - 1 ? "disabled" : ""}>${icon("chevron-left")}</button>
       <select aria-label="Choose session" onchange="pickSession(+this.value)">${groups.map((g, j) => `<option value="${j}" ${j === index ? "selected" : ""}>${j === 0 ? "Latest · " : ""}${date(g)} · ${gameCount(g.rounds.length)}</option>`).join("")}</select>
       <button class="session-nav" aria-label="Newer session" onclick="pickSession(${index - 1})" ${index === 0 ? "disabled" : ""}>${icon("chevron-right")}</button>
+    <div class="session-switch" role="group" aria-label="Session view">
+    <button aria-pressed="${!bingo}" onclick="switchBingo(false)">Recap</button>
+    <button aria-pressed="${bingo}" onclick="switchBingo(true)">${icon("grid-2x2")}Bingo ${bingo ? "" : "<span>" + card.filled + "/16</span>"}</button>
+    </div>
       <div class="session-share"><button class="archive-launch" onclick="browseSessions()">${icon("calendar-search")}Browse</button>
         ${!sample && s.rounds.every(linkable) ? `<button class="session-nav" onclick="copyGameLink('session',this)">${icon("link")}Copy link</button>` : ""}
         <button class="dark" onclick="saveSession()">${icon("image-down")}Save PNG</button>
       </div>
     </div>
-    <section class="session-hero">
+`;
+    const sync = sample
+      ? ""
+      : '<div id="syncBar" class="sources" role="status"></div>';
+    if (bingo) return controls + sync + '<div id="bingo"></div>';
+    return (
+      controls +
+      `<section class="session-hero">
       <div class="session-info"><label><b></b>${sample ? "Demo · " : ""}Squad session</label>
         <h1>${sessionDate(s)}<em>.</em></h1>
         <span>${sessionTime(s)}</span>
@@ -129,10 +146,11 @@ export function sessionViews({
       </div>
       ${heroes(s, rooms)}
     </section>
-    ${sample ? "" : '<div id="syncBar" class="sources" role="status"></div>'}
+    ${sync}
     <div class="session-layout">${scoreboard(s)}${highlights(s)}</div>
     ${gameLog(s)}
-    <div class="session-explain">Shared lobbies within 90 minutes of the previous game with a returning player. Only ranked games count toward LP.</div>`;
+    <div class="session-explain">Shared lobbies within 90 minutes of the previous game with a returning player. Only ranked games count toward LP.</div>`
+    );
   }
 
   function archive(players, groups, state, currentId) {
@@ -141,6 +159,8 @@ export function sessionViews({
       ["long", "3+ games"],
       ["wins", "Squad wins"],
       ["full", "3+ together"],
+      ["bingo", "Completed bingo"],
+      ["near", "One away from first bingo"],
     ];
     const ids = [...state.ids];
     const report = sessionArchive(groups, ids, state.mode);
@@ -180,7 +200,7 @@ export function sessionViews({
             }) => `<button data-session="${esc(g.id)}" onclick="openSessionFromList(this)" ${currentId === g.id ? 'aria-current="true"' : ""}>
           ${faces(g)}
           <span><strong>${date(g)}</strong><sub>${g.scores.map((r) => name(r.player)).join(" · ")}</sub></span>
-          <span>${gameCount(g.rounds.length)}<sub>${label(g.wins, "win")}</sub></span>${icon("chevron-right")}
+          <span>${gameCount(g.rounds.length)}<sub>${state.mode === "bingo" ? label(bingoSummary(g).lines, "line") : state.mode === "near" ? bingoSummary(g).filled + "/16" : label(g.wins, "win")}</sub></span>${icon("chevron-right")}
         </button>`,
           )
           .join("")}

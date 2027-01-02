@@ -101,6 +101,7 @@ export function decodeRoute(search) {
   const tab = tabs.indexOf(q.get("tab"));
   const titleView =
     awardTabs[awardNames.indexOf(q.get("list"))] ?? awardTabs[0];
+  const bingo = page === 4 && q.get("bingo") === "1";
   const unit = q.get("unit");
   const scope = q.has("for") ? byHandle(q.get("for")) : "";
   return {
@@ -121,6 +122,8 @@ export function decodeRoute(search) {
     queue,
     count,
     sessionId,
+    bingo,
+    through: bingo ? publicMid(q.get("through")) : null,
     daily,
     match,
     profile,
@@ -144,6 +147,8 @@ export function dashboardPath({
   build,
   scout,
   sessionId,
+  bingo,
+  through,
   duel,
   player,
   tab = 4,
@@ -153,6 +158,10 @@ export function dashboardPath({
     q.set("board", standingsView);
   if (page === 4) q.set("session", publicMid(sessionId) ?? "latest");
   else if (page > 0 && pages[page]) q.set("view", pages[page]);
+  if (page === 4 && bingo) {
+    q.set("bingo", "1");
+    if (publicMid(through)) q.set("through", through);
+  }
   if (page === 2 && awardTabs.indexOf(titleView) > 0)
     q.set("list", awardNames[awardTabs.indexOf(titleView)]);
   if (

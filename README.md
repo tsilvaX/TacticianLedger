@@ -84,6 +84,18 @@ Browse in Sessions lists previous queue nights, with filters for longer sessions
 
 The home page links to the latest session. Click a placement or highlight to open its final boards. `/?session=latest` follows the latest session, `/?session=NA1_…` opens the session that includes that match, and `/?match=NA1_…` opens the match. Links only contain the match ID and work from the recipient's available squad data. Link buttons are reserved for the public NA roster. PNG exports render on the device. Demo and imported games stay local.
 
+### Squad bingo
+
+Open **Squad bingo** on the dashboard or switch from Recap to **Bingo** in Sessions. Each shared session gets a 4×4 card. The first match ID determines the order of the same 16 goals. The app checks the squad’s recorded placements and final boards. It skips unreported gold or contest data. If earlier games arrive, the app recomputes the card from the updated history.
+
+- Four squares across, down or diagonally make a line. Gold squares belong to completed lines. Select a line to isolate its four squares or a purple square to see what would finish a line.
+- Each player who earns a square in its first qualifying game gets one credit. Shared achievements can give several friends a credit. Later matches count as evidence only. Streaks use that player’s own games in the session.
+- Use Play, the arrows or the slider to revisit the night. Placements, average finish, credits and measured LP update through the displayed game. Select a square to inspect the rule and click a matching result for the recap. The arrow keys move between squares.
+- Copy link opens the selected public session. A rewound link includes the match ID so a delayed result won’t shift the selection. Save PNG exports the displayed standings and card locally. `/?session=latest&bingo=1` opens the latest session.
+- Set 19 bingo records covers all shared sessions and links to the first game that completed the fastest line, the fullest card and each player’s highest-credit session. Ties for most squares favor more lines, then the most recent session. Browse filters include completed cards with at least one line and cards one square from their first line.
+
+Run `node tools/check-bingo.js` against the local server for interaction, export, sync and responsive layout checks.
+
 ## Activity and rivalries
 
 **Awards → Item stats** groups recorded final boards by champion and item. Search for a champion and an item together, or filter by player, sample size, artifact or radiant. **Exact trios** requires all three items on the same champion. Copies count separately within the trio. A player's board contributes at most once to a given row, even when it has two copies of the champion. The table uses the current queue and game window. Unreported gear stays out of the results.

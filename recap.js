@@ -378,3 +378,106 @@ export async function downloadComp(report, period, demo, reference) {
           report.gear.map((id) => id.replace(/^DA_/, "")).join("-"),
   );
 }
+
+// Export exactly the part of the night shown by the rewind control. No later
+// games, external images or hidden match data enter the scorecard.
+export async function downloadBingo({ step, prefix }, demo) {
+  const { c, faces, text, box, save } = await artwork(
+    1110 + prefix.scores.length * 83,
+    demo,
+  );
+  const gold = "#ffda74",
+    mint = "#85ebca",
+    muted = "#c9bfdc";
+  text("Squad bingo", 53, 162, "#fffaff", 68, 670);
+  text(
+    sessionDate(prefix) + "   ·   Through game " + step.end,
+    58,
+    214,
+    muted,
+    27,
+    728,
+  );
+  text(step.filled + "/16", 814, 153, mint, 49, 155);
+  text("SQUARES", 816, 191, muted, 19, 145);
+  text(String(step.completed.length), 1033, 153, gold, 49, 105);
+  text(
+    step.completed.length === 1 ? "LINE" : "LINES",
+    1034,
+    191,
+    muted,
+    19,
+    107,
+  );
+  function face(player, x, y, h) {
+    const rect = rigs[resident(player.id).index].head.rect;
+    if (faces.naturalWidth)
+      c.drawImage(faces, ...rect, x, y, (h * rect[2]) / rect[3], h);
+  }
+  step.tiles.forEach((tile, i) => {
+    const x = 54 + (i % 4) * 276,
+      y = 254 + Math.floor(i / 4) * 188;
+    const done = tile.first != null;
+    const hue = tile.lines ? gold : done ? mint : "#b4aac8";
+    box(
+      x,
+      y,
+      262,
+      174,
+      18,
+      tile.lines ? "#927446" : done ? "#416e65" : "#514b68",
+    );
+    box(
+      x + 2,
+      y + 2,
+      258,
+      170,
+      16,
+      tile.lines ? "#3d3028" : done ? "#1b3435" : "#232033",
+    );
+    const tag = tile.lines
+      ? "BINGO"
+      : done
+        ? "CHECKED"
+        : tile.away
+          ? "ONE AWAY"
+          : "OPEN";
+    text(tag, x + 18, y + 35, hue, 17, 150);
+    if (done) text("G" + (tile.first + 1), x + 199, y + 35, hue, 19, 53);
+    text(tile.title, x + 18, y + 83, done ? "#fffaff" : muted, 29, 228);
+    if (done) {
+      tile.people
+        .slice(0, 4)
+        .forEach((p, k) => face(p, x + 18 + k * 42, y + 101, 52));
+      if (tile.people.length === 1)
+        text(nick(tile.people[0]), x + 82, y + 135, hue, 19, 164);
+      if (tile.people.length > 4)
+        text("+" + (tile.people.length - 4), x + 212, y + 135, hue, 19, 43);
+    } else text("—", x + 18, y + 137, "#898099", 23, 100);
+  });
+  [
+    ["TACTICIAN", 60],
+    ["GAMES", 513],
+    ["AVG.", 666],
+    ["LP", 826],
+    ["TILES", 1004],
+  ].forEach(([label, x]) => text(label, x, 1044, muted, 20, 130));
+  prefix.scores.forEach(({ player, games, avg, lp }, i) => {
+    const y = 1064 + 83 * i;
+    box(54, y, 1090, 74, 13, "#ffffff0c");
+    face(player, 69, y + 7, 58);
+    text(nick(player), 149, y + 49, resident(player.id).color, 30, 344);
+    text(String(games), 521, y + 49, "white", 28, 110);
+    text(avg.toFixed(2), 667, y + 49, "white", 28, 120);
+    text(
+      lp == null ? "—" : signed(lp),
+      826,
+      y + 49,
+      lp > 0 ? mint : lp < 0 ? "#ffa8b9" : muted,
+      28,
+      144,
+    );
+    text(String(step.credits.get(player.id) ?? 0), 1010, y + 49, gold, 28, 112);
+  });
+  save("bingo-" + prefix.id + "-G" + step.end);
+}
