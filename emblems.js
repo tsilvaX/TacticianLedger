@@ -2,6 +2,8 @@ import {
   candidates,
   normalizeTree,
   generate,
+  editBoard,
+  replacements,
   position,
   buildsFor,
   teamCode,
@@ -19,10 +21,10 @@ const esc = (text) =>
 const clean = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const press = (node, on) => node.setAttribute("aria-pressed", on);
 const assets = "https://assets.tftacademy.com/";
-const img = (type, id, alt) =>
-  `<img alt="${esc(alt)}" src="${assets}${type}/${id}.webp" decoding="async" draggable="false"/>`;
-const portrait = (id) =>
-  `<span class="portrait c${units[id].cost}">${img("champions/champion_icons", id, units[id].name)}</span>`;
+const img = (type, id, alt, lazy = false) =>
+  `<img alt="${esc(alt)}" src="${assets}${type}/${id}.webp" decoding="async" ${lazy ? 'loading="lazy"' : ""} draggable="false"/>`;
+const portrait = (id, lazy = false) =>
+  `<span class="portrait c${units[id].cost}">${img("champions/champion_icons", id, units[id].name, lazy)}</span>`;
 const badge = (id) =>
   img("items", data.emblems[id].id, data.bands[id].name + " Emblem");
 const traitImg = (id) => img("traits", id, data.bands[id].name);
@@ -37,6 +39,8 @@ let data,
   requestId = 0,
   timer,
   plans = [],
+  edits = [],
+  layouts = [],
   selected = 0,
   ninth = -1,
   current,
@@ -54,7 +58,41 @@ function previousPlan() {
     return "";
   }
 }
-const params = new URLSearchParams(location.search || previousPlan());
+let params = new URLSearchParams(location.search || previousPlan());
+// Bench and scouting flags stay local to the tab, including on shared boards.
+let owned, contested;
+function readBench() {
+  owned = new Map();
+  contested = new Set();
+  try {
+    const bench = JSON.parse(sessionStorage.getItem("pivot.19"));
+    if (!bench) return;
+    for (const [id, count] of Object.entries(bench.owned ?? {}))
+      if (Number.isInteger(count) && count > 0 && count <= 27)
+        owned.set(id, count);
+    if (Array.isArray(bench.contested)) contested = new Set(bench.contested);
+  } catch {}
+}
+readBench();
+window.addEventListener("pageshow", (e) => {
+  if (!e.persisted) return;
+  readBench();
+  if (canChoose()) draw(false, slots);
+});
+function fieldStatus(plan) {
+  const missing = plan.ids.filter((id) => !owned.has(id));
+  const gold = missing.reduce((sum, id) => sum + units[id].cost, 0);
+  return (
+    plan.ids.length -
+    missing.length +
+    "/" +
+    plan.ids.length +
+    " held · " +
+    gold +
+    "g to field"
+  );
+}
+
 const incoming = {
   level: params.get("level"),
   tank: params.get("tank"),
@@ -271,7 +309,10 @@ function schedule() {
   inputs();
   clearTimeout(timer);
   $("busy").textContent = "Solving…";
-  $("code").disabled = $("share").disabled = true;
+  if ($("subs").open) $("subs").close();
+  $("buy-plan").removeAttribute("href");
+  $("buy-plan").setAttribute("aria-disabled", "true");
+  $("replace").disabled = $("code").disabled = $("share").disabled = true;
   main.setAttribute("aria-busy", true);
   const seq = ++requestId;
   const solve = () => {
@@ -306,16 +347,47 @@ function finish(seq, result) {
   if (initial && state.level === 8 && params.has("add"))
     ninth = bounded(+params.get("add"), 3, -1);
   if (state.level === 7) ninth = -1;
+  edits = plans.map(() => []);
+  layouts = [];
+  if (initial && params.has("team") && plans.length) {
+    const ids = params.get("team").split(".");
+    const retained = (params.get("wear") || "").split("").map((n) => ids[+n]);
+    const result = editBoard(data, state, ids, retained);
+    if (result) {
+      const original = plans[selected];
+      const same =
+        original.ids.join(".") === result.base.ids.join(".") &&
+        original.holders.every(
+          (h, i) => h.unit === result.base.holders[i].unit,
+        ) &&
+        (!ids[8] || original.extensions.some((p) => p.ids[8] === ids[8]));
+      if (!same) {
+        edits[selected].push({ base: original, ninth, label: "Edited board" });
+        plans[selected] = result.base;
+      }
+      ninth = result.ninth;
+    } else rememberGrid = null;
+  }
   $("busy").textContent = "";
   main.setAttribute("aria-busy", false);
   $("no-board").hidden = !!plans.length;
-  $("code").disabled = $("share").disabled = !plans.length;
+  $("replace").disabled =
+    $("code").disabled =
+    $("share").disabled =
+      !plans.length;
   for (const node of document.querySelectorAll(
     ".board-panel,.trait-panel,#details",
   ))
     node.hidden = !plans.length;
-  if (plans.length) draw();
-  else $("lines").replaceChildren();
+  if (plans.length) {
+    draw();
+    if (
+      initial &&
+      location.hash === "#solution" &&
+      matchMedia("(max-width:740px)").matches
+    )
+      $("solution").scrollIntoView();
+  } else $("lines").replaceChildren();
   initial = false;
 }
 function canChoose() {
@@ -340,9 +412,12 @@ $("lines").onclick = (e) => {
   const i = e.target.closest("[data-line]")?.dataset.line;
   if (i == null || !canChoose()) return;
   if (+i === selected) return;
+  // Comparing suggestions must not reset hand-placed hexes or the chosen ninth.
+  layouts[selected] = { slots: slots.slice(), ninth };
   selected = +i;
-  if (ninth >= 0) ninth = 0;
-  draw();
+  const saved = layouts[selected];
+  if (ninth >= 0) ninth = saved?.ninth >= 0 ? saved.ninth : 0;
+  draw(false, saved?.ninth === ninth ? saved.slots : undefined);
 };
 $("next").onclick = (e) => {
   const spot = e.target.closest("[data-addition]")?.dataset.addition;
@@ -350,14 +425,15 @@ $("next").onclick = (e) => {
   ninth = ninth === +spot ? -1 : +spot;
   draw(true);
 };
-function draw(keepGrid = false) {
+function draw(keepGrid = false, layout) {
   const custom = keepGrid && !$("restore").disabled;
   const base = plans[selected];
   current = base.extensions[ninth] || base;
   picked = -1;
   trait = "";
   defaultSlots = position(data, current);
-  if (custom) {
+  if (layout) slots = layout.slice();
+  else if (custom) {
     slots = slots.map((id) => (current.ids.includes(id) ? id : ""));
     const addition = current.ids[8];
     if (addition && !slots.includes(addition)) {
@@ -386,7 +462,13 @@ function draw(keepGrid = false) {
   $("lines").innerHTML = plans
     .map((plan, i) => {
       const p =
-        plan.extensions[ninth >= 0 ? (selected === i ? ninth : 0) : -1] || plan;
+        plan.extensions[
+          ninth >= 0
+            ? selected === i
+              ? ninth
+              : Math.max(0, layouts[i]?.ninth ?? 0)
+            : -1
+        ] || plan;
       const choice = state.carry && plans.length > 1 ? p.ids[1] : p.ids[0];
       return `<button data-line="${i}" aria-pressed="${i === selected}">${portrait(choice)}<span><b>${name(choice)}</b><small>${p.active} traits · ${p.price}g</small></span></button>`;
     })
@@ -394,6 +476,10 @@ function draw(keepGrid = false) {
   $("title").innerHTML =
     name(current.ids[0]) + " <span>+</span> " + name(current.ids[1]);
   $("price").textContent = current.price + "g";
+  const edit = edits[selected].at(-1);
+  document.querySelector(".edit-line").hidden = !edit;
+  $("edit-label").textContent = edit?.label || "";
+  $("undo-edit").textContent = edit?.slots ? "Undo swap" : "Original board";
   drawGrid();
   drawTraits();
   drawItems();
@@ -438,12 +524,21 @@ function drawGrid() {
   ).join("");
   $("move-note").textContent =
     picked < 0
-      ? matchMedia("(pointer: fine)").matches
-        ? "Drag or click two hexes"
-        : "Tap two hexes to swap"
+      ? owned.size
+        ? fieldStatus(current)
+        : matchMedia("(pointer: fine)").matches
+          ? "Drag or click two hexes"
+          : "Tap two hexes to swap"
       : "Select a destination · Esc to cancel";
   $("restore").disabled = slots.every((id, i) => id === defaultSlots[i]);
   if (picked < 0) {
+    const buy = new URL("/pivot", location.origin);
+    const exact = new URL(urlForPlan(true));
+    if (current.secondary)
+      exact.searchParams.set("secondary", current.secondary);
+    buy.searchParams.set("buy", exact.searchParams.toString());
+    $("buy-plan").href = buy.href;
+    $("buy-plan").removeAttribute("aria-disabled");
     const link = new URL(urlForPlan());
     try {
       sessionStorage.setItem(sessionKey, link.search);
@@ -686,7 +781,193 @@ function drawNext() {
     })
     .join("");
 }
-function urlForPlan() {
+// Each suggested line has its own swap history. Keep the user's hexes
+// intact when the replacement changes role, and offer a fresh layout via Restore.
+let replacing = -1,
+  options = [],
+  shown = [];
+function locked(i) {
+  return (i === 0 && state.carry) || (i === 1 && state.tank);
+}
+function showOptions(index) {
+  replacing = index;
+  const out = current.ids[index];
+  $("sub-title").textContent = "Replace " + units[out].name;
+  for (const btn of $("outgoing").children)
+    press(btn, +btn.dataset.out === index);
+  options = replacements(data, state, current, index);
+  $("sub-info").textContent = [
+    index < 2
+      ? "Same-cost " + (index ? "tanks" : "carries") + " only."
+      : "All other units keep their hexes.",
+    "Cost compares one copy. Select a row to swap.",
+  ].join(" ");
+  // Create portraits and breakpoint chips once per slot. A search or a
+  // filter change only toggles the rows that changed visibility.
+  const results = $("sub-results");
+  results.innerHTML =
+    options.map(optionRow).join("") +
+    "<p hidden>No matching units. Try another slot or clear the filters.</p>";
+  options.forEach((o, i) => {
+    const u = units[o.id];
+    o.row = results.children[i];
+    o.terms = [u.name, ...u.traits.map((t) => data.bands[t].name)].map(clean);
+  });
+  sortOptions();
+}
+function sortOptions() {
+  const choices = options.slice();
+  if ($("sub-sort").value === "traits")
+    choices.sort((a, b) => b.active - a.active);
+  if ($("sub-sort").value === "cost") choices.sort((a, b) => a.price - b.price);
+  if ($("sub-sort").value === "owned")
+    choices.sort(
+      (a, b) =>
+        Number(owned.has(b.id)) - Number(owned.has(a.id)) ||
+        Number(contested.has(a.id)) - Number(contested.has(b.id)),
+    );
+  const results = $("sub-results");
+  const empty = results.lastElementChild;
+  choices.forEach((o, i) => {
+    if (results.children[i] !== o.row)
+      results.insertBefore(o.row, results.children[i] || empty);
+  });
+  filterOptions();
+}
+function filterOptions() {
+  const term = clean($("sub-search").value);
+  const protect = $("protect").checked;
+  const results = $("sub-results");
+  for (const o of options) {
+    const hide =
+      (protect && o.offline.length > 0) ||
+      !o.terms.some((s) => s.includes(term));
+    if (hide !== o.row.hidden) o.row.hidden = hide;
+  }
+  shown = [...results.querySelectorAll("button:not([hidden])")];
+  results.lastElementChild.hidden = !!shown.length;
+  $("sub-total").textContent =
+    shown.length + (shown.length === 1 ? " option" : " options");
+  requestAnimationFrame(() => {
+    results.scrollTop = 0;
+  });
+}
+function optionRow(o) {
+  const out = units[current.ids[replacing]];
+  const u = units[o.id];
+  const delta = o.price - current.price;
+  const cost =
+    delta === 0 ? "Even" : (delta > 0 ? "+" : "−") + Math.abs(delta) + "g";
+  const changes = o.changes.map(({ id, before, after }) => {
+    const gain = after > before;
+    const value =
+      before && after ? before + " → " + after : Math.max(before, after);
+    return `<span class="${gain ? "gain" : "loss"}">${gain ? "+" : "−"} ${traitName(id)} ${value}</span>`;
+  });
+  if (!changes.length) changes.push("<span>Same breakpoints</span>");
+  if (contested.has(o.id)) changes.push('<span class="loss">Contested</span>');
+  if (owned.has(o.id))
+    changes.push('<span class="gain">' + owned.get(o.id) + " owned</span>");
+  for (const h of o.moved)
+    changes.push(
+      `<span class="transfer">${badge(h.trait)}${traitName(h.trait)} → ${name(h.unit)}</span>`,
+    );
+  if (o.offline.length)
+    changes.push(
+      `<span class="offline">Inactive · ${o.offline.map(traitName).join(", ")}</span>`,
+    );
+  return `<button data-in="${o.id}" title="Replace ${esc(out.name)} with ${name(o.id)}">
+      <span class="sub-unit">${portrait(o.id, true)}<span><b>${name(o.id)}</b><small>${u.cost}g · ${esc(u.role.split(" ").at(-1))}</small></span></span>
+      <span class="sub-count">${current.active} → <b class="${o.active === current.active ? "" : o.active > current.active ? "gain" : "loss"}">${o.active}</b></span>
+      <span class="sub-diff">${changes.join("")}</span>
+      <span class="sub-price">${cost}</span>
+    </button>`;
+}
+$("replace").onclick = () => {
+  if (!canChoose()) return;
+  const tapped = current.ids.indexOf(slots[picked]);
+  const index = tapped >= 0 && !locked(tapped) ? tapped : 2;
+  $("outgoing").innerHTML = current.ids
+    .map(
+      (id, i) =>
+        `<button data-out="${i}" ${locked(i) ? "disabled" : ""} title="${name(id)}${locked(i) ? " · Locked" : ""}">${portrait(id)}<span>${locked(i) ? "Locked" : name(id)}</span></button>`,
+    )
+    .join("");
+  $("sub-search").value = "";
+  $("owned-first").hidden = !owned.size;
+  if (!owned.size && $("sub-sort").value === "owned")
+    $("sub-sort").value = "fit";
+  $("protect").checked = false;
+  $("protect").disabled = !state.emblems.length;
+  showOptions(index);
+  $("subs").showModal();
+  if (matchMedia("(pointer: fine)").matches) $("sub-search").focus();
+};
+$("outgoing").onclick = (e) => {
+  const btn = e.target.closest("[data-out]");
+  if (!btn || btn.disabled) return;
+  $("sub-search").value = "";
+  showOptions(+btn.dataset.out);
+};
+$("sub-sort").oninput = sortOptions;
+$("sub-search").oninput = $("protect").oninput = filterOptions;
+$("sub-search").onkeydown = (e) => {
+  if (e.isComposing) return;
+  const first = shown[0];
+  if (!first) return;
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    first.focus();
+  }
+  if (e.key === "Enter" && shown.length === 1 && clean(e.target.value)) {
+    e.preventDefault();
+    first.click();
+  }
+};
+$("sub-results").onkeydown = (e) => {
+  if (!["ArrowUp", "ArrowDown"].includes(e.key)) return;
+  e.preventDefault();
+  const i = shown.indexOf(e.target);
+  if (e.key === "ArrowUp") (shown[i - 1] || $("sub-search")).focus();
+  else shown[i + 1]?.focus();
+};
+$("sub-results").onclick = (e) => {
+  const id = e.target.closest("[data-in]")?.dataset.in;
+  const option = options.find((o) => o.id === id);
+  if (!option || !canChoose()) return;
+  const result = editBoard(
+    data,
+    state,
+    option.ids,
+    current.holders.map((h) => h.unit),
+  );
+  if (!result) return;
+  const old = current.ids[replacing];
+  const stack = edits[selected];
+  stack.push({
+    base: plans[selected],
+    ninth,
+    slots: slots.slice(),
+    label: units[old].name + " → " + units[id].name,
+  });
+  plans[selected] = result.base;
+  ninth = result.ninth;
+  $("subs").close();
+  draw(
+    false,
+    slots.map((value) => (value === old ? id : value)),
+  );
+};
+$("undo-edit").onclick = () => {
+  if (!canChoose()) return;
+  const before = edits[selected].pop();
+  if (!before) return;
+  plans[selected] = before.base;
+  ninth = before.ninth;
+  draw(false, before.slots);
+};
+
+function urlForPlan(exact = false) {
   const link = new URL("/emblems", location.origin),
     q = link.searchParams;
   for (const id of state.emblems) q.append("e", id);
@@ -695,6 +976,14 @@ function urlForPlan() {
     if (state[role]) q.set(role, state[role]);
   for (const id of state.avoid) q.append("skip", id);
   for (const id of state.collab) q.append("collab", id);
+  if (exact || edits[selected].length) {
+    q.set("team", current.ids.join("."));
+    if (current.holders.length)
+      q.set(
+        "wear",
+        current.holders.map((h) => current.ids.indexOf(h.unit)).join(""),
+      );
+  }
   if (selected) q.set("line", selected);
   if (ninth >= 0) q.set("add", ninth);
   if (!$("restore").disabled)
@@ -745,6 +1034,12 @@ function accept(next, live) {
     !data ||
     JSON.stringify({ ...next, checked: 0 }) !==
       JSON.stringify({ ...data, checked: 0 });
+  // A delayed catalog response must not discard a swap or custom layout.
+  if (changed && data && canChoose()) {
+    params = new URL(urlForPlan(true)).searchParams;
+    rememberGrid = params.get("grid");
+    initial = true;
+  }
   data = next;
   $("about").textContent = (live ? "" : "Saved · ") + data.patch + " ⓘ";
   $("stamp").textContent =

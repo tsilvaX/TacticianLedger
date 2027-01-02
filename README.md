@@ -10,6 +10,10 @@ Level 8 starts from ranged four-cost carries and four-cost tanks. You can also l
 
 Drag a unit or select two hexes to swap. Hover or focus a unit to highlight its traits, emblem and item row. The current plan is kept in this browser tab while you switch tools. Reset clears it. **Copy team code** exports just the roster for TFT’s Team Planner. **Copy link** rebuilds the current plan and custom positioning using the latest data. An asset update can change which team wins the search.
 
+**Replace** previews a one-unit swap with the current emblem holders, changes in active trait breakpoints and the gold difference for one copy. Select a hex first to start on that champion. Filter by champion or trait, keep emblems active, or sort by copies in Pivot with **Owned first**. Arrow keys and Enter select a match. Each suggestion keeps its own edits and Undo history while you compare them. A copied link includes the selected lineup and its positions. Your inventory and gold stay in this tab.
+
+**Buy list** pins that exact team in Pivot, including the chosen ninth unit. The diamond marks a generated team with no Academy tier. Core targets the carry, tank and secondary. Plan follows the stars in Emblems. The prior pinned comp becomes the backup. Use the Emblems link to return to the board. Run `node tools/check-planner.js` with the local server to exercise both directions.
+
 The browser solves in a worker from the local snapshot and checks `/api/emblems` for updated TFT Academy unit, item and trait assets. It reads the displayed patch from the item page. The planner never reads published comps. Regenerate the fallback with `npm run data:emblems`. Run `node tools/check-emblems.js` with the local server running to test the planner, fallback and mobile layouts.
 
 ## Pivot

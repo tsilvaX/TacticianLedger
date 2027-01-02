@@ -7,12 +7,33 @@ const isTank = (u) => u.role.endsWith("Tank");
 const isFront = (u) => u.range <= 2;
 const damage = (u) => !isTank(u) && !["DA_Alune19", "DA_Mel19"].includes(u.id);
 const magic = (u) => u.role.startsWith("Magic");
-const goalStars = (u, main, tank, level) =>
+export const goalStars = (u, main, tank, level) =>
   u.cost === 5
     ? 1
     : level === 7 && (u.id === main.id || u.id === tank.id)
       ? 3
       : 2;
+
+// Shared with Pivot when importing a team from an Emblems link.
+export function validRoster(team, level) {
+  return (
+    (level === 7 || level === 8) &&
+    (team.length === level || (level === 8 && team.length === 9)) &&
+    new Set(team.map((u) => u.id)).size === team.length &&
+    team.every(
+      (u, i) =>
+        Number.isInteger(u.cost) &&
+        u.cost > 0 &&
+        u.cost <= (i === 8 ? 5 : 4) &&
+        typeof u.role === "string",
+    ) &&
+    team[0].cost === level - 4 &&
+    damage(team[0]) &&
+    team[1].cost === level - 4 &&
+    isTank(team[1]) &&
+    (level !== 7 || team.filter((u) => u.cost === 4).length <= 1)
+  );
+}
 
 export function candidates(data, level, role) {
   const cost = level === 7 ? 3 : 4;
@@ -65,7 +86,7 @@ function affinity(e, u) {
 
 // Exact maximum-weight matching. One emblem per holder keeps all builds
 // wearable. Identical emblems remain separate rows in the assignment.
-export function assignEmblems(data, team, emblems, stars) {
+export function assignEmblems(data, team, emblems, stars, retained = []) {
   const masks = 1 << emblems.length;
   let scores = new Float64Array(masks).fill(-Infinity);
   scores[0] = 0;
@@ -76,7 +97,9 @@ export function assignEmblems(data, team, emblems, stars) {
     for (let k = 0; k < emblems.length; k++) {
       const trait = emblems[k];
       if (u.traits.includes(trait)) continue;
+      // Prefer retaining an equipped emblem over any role-fit improvement.
       const w =
+        (retained[k] === u.id ? 1000 : 0) +
         affinity(data.emblems[trait], u) -
         (i < 2 ? 4 : 0) +
         (trait === KDA ? stars[i] * 4 : 0);
@@ -286,12 +309,12 @@ function complete(ctx, pair, pool, level) {
   return board;
 }
 
-function describe(data, state, ctx, board, base) {
+function describe(data, state, ctx, board, base, retained) {
   const team = board.map((u) => u.unit);
   const stars = team.map((u) => goalStars(u, team[0], team[1], state.level));
   const holders = base
     ? base.holders
-    : assignEmblems(data, team, state.emblems, stars);
+    : assignEmblems(data, team, state.emblems, stars, retained);
   if (!holders) return null;
   const traits = traitTable(data, team, stars, holders, state.collab);
   const active = traits.filter((t) => t.active).length;
@@ -327,7 +350,7 @@ function describe(data, state, ctx, board, base) {
   };
 }
 
-function extensions(data, state, ctx, board, base) {
+function extensions(data, state, ctx, board, base, ninth) {
   const names = new Set(board.map((u) => u.unit.name));
   const options = [];
   for (const u of ctx.list) {
@@ -342,7 +365,95 @@ function extensions(data, state, ctx, board, base) {
     options.push(next);
   }
   const winning = options.sort((a, b) => b.score - a.score);
-  return winning.slice(0, 3);
+  const top = winning.slice(0, 3);
+  // The player's ninth may no longer be a top suggestion after a swap.
+  const pinned = ninth && winning.find((p) => p.ids[8] === ninth);
+  if (pinned && !top.includes(pinned)) top[2] = pinned;
+  return top;
+}
+
+// Score a single replacement using the same rules as the generator. Only
+// expand level-nine choices once the player commits to a specific edit.
+function editor(data, raw) {
+  const state = normalizeTree(data, raw);
+  const ctx = searchContext(data, state);
+  const available = new Map(ctx.list.map((u) => [u.unit.id, u]));
+  function evaluate(ids, retained, expand) {
+    if (
+      !Array.isArray(ids) ||
+      ids.length > 9 ||
+      (state.carry && ids[0] !== state.carry) ||
+      (state.tank && ids[1] !== state.tank)
+    )
+      return null;
+    const board = ids.map((id) => available.get(id));
+    if (
+      board.some((u) => !u) ||
+      !validRoster(
+        board.map((u) => u.unit),
+        state.level,
+      )
+    )
+      return null;
+    const core = board.slice(0, state.level);
+    const base = describe(data, state, ctx, core, null, retained);
+    if (!base || !Number.isFinite(base.score)) return null;
+    if (!expand)
+      return ids.length === 9 ? describe(data, state, ctx, board, base) : base;
+    const options =
+      state.level === 8 ? extensions(data, state, ctx, core, base, ids[8]) : [];
+    return {
+      base: { ...base, extensions: options },
+      ninth: options.findIndex((p) => p.ids[8] === ids[8]),
+    };
+  }
+  return { evaluate, available };
+}
+
+export function editBoard(data, raw, ids, retained = []) {
+  return editor(data, raw).evaluate(ids, retained, true);
+}
+
+// Report real breakpoint changes rather than treating every extra unit
+// with the same trait as an upgrade.
+export function replacements(data, raw, plan, index) {
+  if (!Number.isInteger(index) || !plan.ids[index]) return [];
+  const { evaluate, available } = editor(data, raw);
+  const retained = plan.holders.map((h) => h.unit);
+  const old = new Map(plan.traits.map((t) => [t.id, t.step]));
+  const choices = [];
+  for (const id of available.keys()) {
+    if (plan.ids.includes(id)) continue;
+    const ids = plan.ids.with(index, id);
+    const next = evaluate(ids, retained, false);
+    if (!next) continue;
+    const now = new Map(next.traits.map((t) => [t.id, t.step]));
+    const changes = [];
+    for (const key of new Set([...old.keys(), ...now.keys()])) {
+      const before = old.get(key) || 0,
+        after = now.get(key) || 0;
+      if (before !== after) changes.push({ id: key, before, after });
+    }
+    const moved = next.holders.filter((h, i) => h.unit !== retained[i]);
+    choices.push({
+      id,
+      ids,
+      active: next.active,
+      price: next.price,
+      score: next.score,
+      changes,
+      moved,
+      offline: next.traits
+        .filter((t) => t.boosted && !t.active)
+        .map((t) => t.id),
+    });
+  }
+  return choices.sort(
+    (a, b) =>
+      a.offline.length - b.offline.length ||
+      b.score - a.score ||
+      a.price - b.price,
+  );
 }
 
 export function generate(data, raw) {

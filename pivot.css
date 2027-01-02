@@ -573,6 +573,11 @@ select,
   border-radius: 4px;
   background: #94a4c2;
 }
+.tier.generated {
+  color: #eadfff;
+  background: #392e59;
+  border: 1px solid #826ac6;
+}
 .tS {
   background: #fe6765;
 }

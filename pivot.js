@@ -1,5 +1,7 @@
 import {
   compile,
+  emblemSlug,
+  withEmblemPlan,
   planFor,
   choices,
   commonBuys,
@@ -21,6 +23,9 @@ const key = "pivot.19";
 const stack = [];
 let data,
   boards,
+  boardSource,
+  imported,
+  importError = false,
   main,
   backup,
   state,
@@ -39,7 +44,10 @@ const portrait = (id) =>
   `<img width="36" height="36" alt="" decoding="async" src="https://assets.tftacademy.com/champions/champion_icons/${id}.webp" data-unit="${id}">`;
 const face = (id) =>
   `<span class="face c${data.units[id].cost}" title="${esc(name(id))}"><span aria-hidden="true">${esc(name(id).slice(0, 2))}</span>${portrait(id)}</span>`;
-const tier = (comp) => `<span class="tier t${comp.tier}">${comp.tier}</span>`;
+const tier = (comp) =>
+  comp.generated
+    ? '<span class="tier generated" title="Your Emblems board" aria-label="Your Emblems board">◇</span>'
+    : `<span class="tier t${comp.tier}">${comp.tier}</span>`;
 const text = (id, value) => {
   if ($(id).textContent !== String(value)) $(id).textContent = value;
 };
@@ -98,9 +106,14 @@ function notice() {
     "stamp",
     `TFT Academy · Patch ${data.patch} · ${data.comps.length} boards · Checked ${new Date(data.checked).toLocaleString()}${cached ? " · Saved data" : ""}`,
   );
-  $("notice").hidden = sessionSaved;
+  $("notice").hidden = sessionSaved && !importError;
   if (!sessionSaved)
     text("notice", "Tab storage unavailable. Reloading will clear your plan.");
+  else if (importError)
+    text(
+      "notice",
+      "Couldn’t import that Emblems board. Your plan is unchanged.",
+    );
 }
 function store() {
   try {
@@ -122,7 +135,8 @@ function change(fn) {
 }
 function undo() {
   if (!stack.length) return;
-  state = restore(stack.pop(), data);
+  const before = stack.pop();
+  state = restore(before, withEmblemPlan(data, before.imported));
   store();
   render();
 }
@@ -300,7 +314,7 @@ function makeLines() {
     boards
       .map(
         ({ comp }) =>
-          `<option value="${comp.slug}">${comp.tier} · ${esc(comp.title)}</option>`,
+          `<option value="${comp.slug}">${comp.tier || "Emblems"} · ${esc(comp.title)}</option>`,
       )
       .join("");
 
@@ -334,6 +348,15 @@ function compare() {
     visible.find((p) => p !== main);
   text("total", visible.length);
   $("matches").querySelector(".empty").hidden = !!visible.length;
+  if (
+    main?.comp.generated &&
+    state.slug &&
+    visible.includes(main) &&
+    $("sort").value === "fit"
+  ) {
+    visible.splice(visible.indexOf(main), 1);
+    visible.unshift(main);
+  }
   const positions = new Map(visible.map((p, i) => [p, i]));
   for (const p of plans) {
     const { btn, faces, held, price } = lineNodes[p.index];
@@ -352,7 +375,7 @@ function compare() {
     if (!prior || prior.cost !== p.cost) price.textContent = p.cost + "g";
     btn.setAttribute(
       "aria-label",
-      `${p.comp.title}, tier ${p.comp.tier}, ${p.ready} of ${p.slots} held, ${p.cost} gold to buy, ${p.disputed} contested`,
+      `${p.comp.title}, ${p.comp.generated ? p.comp.style : "tier " + p.comp.tier}, ${p.ready} of ${p.slots} held, ${p.cost} gold to buy, ${p.disputed} contested`,
     );
     p.rows.forEach((r, i) => {
       const earlier = prior?.rows[i];
@@ -389,7 +412,15 @@ function compare() {
     document.querySelector("." + id).hidden = !main;
   $("no-plan").hidden = !!main;
   if (!main) return;
-  $("open-anvil").href = "/anvil?comp=" + encodeURIComponent(main.comp.slug);
+  const custom = main.comp.generated;
+  $("open-anvil").href = custom
+    ? "/emblems?" + state.imported + "#solution"
+    : "/anvil?comp=" + encodeURIComponent(main.comp.slug);
+  $("open-anvil").target = custom ? "_self" : "_blank";
+  text("open-anvil", custom ? "Emblems ↩︎" : "Anvil ↗");
+  const goal = document.querySelector('[data-goal="guide"]');
+  const label = custom ? "Plan ★" : "Guide ★";
+  if (goal.textContent !== label) goal.textContent = label;
   fill(
     "selected",
     tier(main.comp) +
@@ -415,7 +446,7 @@ function compare() {
       .map(
         (r) => `<div class="buy ${r.left ? "" : "done"}">
  ${face(r.id)}
- <span class="buy-unit"><b>${esc(name(r.id))} </b><small>${r.carry ? "Carry" : r.core ? "Core" : esc(data.units[r.id].role)}${r.risk ? ' · <span class="warn">Contested</span>' : ""}</small></span>
+ <span class="buy-unit"><b>${esc(name(r.id))} </b><small>${r.carry ? "Carry" : r.id === main.comp.tank ? "Main tank" : r.core ? (custom ? "Secondary" : "Core") : esc(data.units[r.id].role)}${r.risk ? ' · <span class="warn">Contested</span>' : ""}</small></span>
  <select class="star-picker" data-target="${r.id}" aria-label="Target for ${esc(name(r.id))}" title="Target per slot · ${r.stars.length} slot${r.stars.length === 1 ? "" : "s"}" data-custom="${r.custom != null}">
  <option value="">${r.custom == null ? r.stars.map((n) => n + "★").join("+") : "Default"}</option>
  ${[1, 2, 3, 0].map((n) => `<option value="${n}" ${r.custom === n ? "selected" : ""}>${n ? n + "★" : "Later"}</option>`).join("")}
@@ -449,6 +480,12 @@ function budget() {
   }
 }
 function render() {
+  if (boardSource !== data || imported !== state.imported) {
+    boardSource = data;
+    imported = state.imported;
+    boards = compile(withEmblemPlan(data, imported));
+    makeLines();
+  }
   inventory();
   plans = boards.map((b) => planFor(b, state));
   for (const btn of $("goal").children)
@@ -570,21 +607,40 @@ function apply(catalog, live) {
     JSON.stringify([data.units, data.comps]) ===
       JSON.stringify([catalog.units, catalog.comps])
   ) {
-    data = catalog;
+    data = boardSource = catalog;
     notice();
     return;
   }
-  const compiled = compile(catalog);
+  const first = !data;
   if (!state) {
     try {
       state = JSON.parse(sessionStorage.getItem(key));
     } catch {}
   }
   data = catalog;
-  boards = compiled;
-  state = restore(state, data);
+  state = restore(state, withEmblemPlan(data, state?.imported));
+  const params = new URLSearchParams(location.search);
+  if (first && params.has("buy")) {
+    const library = withEmblemPlan(data, params.get("buy"));
+    if (library.imported) {
+      stack.push(structuredClone(state));
+      const previous = state.slug;
+      // Moving hexes does not change the player's per-unit shopping goals.
+      if (
+        new URLSearchParams(state.imported).get("team") !==
+        new URLSearchParams(library.imported).get("team")
+      )
+        delete state.targets[emblemSlug];
+      state = restore(state, library);
+      state.slug = emblemSlug;
+      if (previous && previous !== emblemSlug) state.backup = previous;
+      else if (state.backup === emblemSlug) state.backup = "";
+      store();
+      if (sessionSaved) history.replaceState(null, "", "/pivot");
+      page(2);
+    } else importError = true;
+  }
   setUpPool();
-  makeLines();
   mainEl.hidden = $("mobile").hidden = $("reset").disabled = false;
   page(mainEl.dataset.page);
   render();

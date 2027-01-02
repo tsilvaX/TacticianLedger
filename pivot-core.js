@@ -2,9 +2,63 @@
 // are alternatives, not extra shopping slots. Keep repeated slots intact.
 import { normalize, tierOrder } from "./guide-core.js";
 
+import { validRoster, goalStars } from "./tree-core.js";
+
+export const emblemSlug = "ledger-emblems";
+
 export const unitName = (units, id) =>
   ({ DA_AkaliKDA19: "Akali K/DA", DA_Akali_TrueDamage19: "Akali TD" })[id] ||
   units[id].name;
+
+// Never put a player's plan into the cached Academy catalog. Use the same
+// roster rules and star targets as Emblems and keep the grid for the trip back.
+export function withEmblemPlan(catalog, query) {
+  if (!query || typeof query !== "string" || query.length > 6000)
+    return catalog;
+  const q = new URLSearchParams(query);
+  const ids = (q.get("team") || "").split(".");
+  const level = Number(q.get("level"));
+  if (
+    ids.length > 9 ||
+    ids.some(
+      (id) =>
+        !Object.hasOwn(catalog.units, id) || q.getAll("skip").includes(id),
+    )
+  )
+    return catalog;
+  const team = ids.map((id) => ({ ...catalog.units[id], id }));
+  if (!validRoster(team, level)) return catalog;
+  const secondary = q.get("secondary");
+  if (
+    (secondary && !ids.slice(2).includes(secondary)) ||
+    (q.has("carry") && q.get("carry") !== ids[0]) ||
+    (q.has("tank") && q.get("tank") !== ids[1])
+  )
+    return catalog;
+  const board = team.map((u, i) => ({
+    id: u.id,
+    stars: goalStars(u, team[0], team[1], level),
+    core: i < 2 || u.id === secondary,
+    gear: [],
+  }));
+  const comp = {
+    slug: emblemSlug,
+    generated: true,
+    tier: null,
+    title:
+      unitName(catalog.units, ids[0]) + " + " + unitName(catalog.units, ids[1]),
+    style: "Emblems · Lv. " + ids.length,
+    carry: ids[0],
+    tank: ids[1],
+    alternatives: {},
+    board,
+  };
+  return {
+    ...catalog,
+    imported: q.toString(),
+    comps: [comp, ...catalog.comps],
+  };
+}
 
 export function compile({ comps, units }) {
   return comps.map((comp, index) => {
@@ -15,19 +69,24 @@ export function compile({ comps, units }) {
       if (!cost) continue;
       const carry = id === comp.carry;
       const core =
-        carry || slot.gear.length >= 2 || !!comp.alternatives[id]?.length;
+        slot.core ||
+        carry ||
+        slot.gear.length >= 2 ||
+        !!comp.alternatives[id]?.length;
       if (!targets.has(id))
         targets.set(id, { id, cost, carry, core: false, stars: [] });
       const target = targets.get(id);
       target.core ||= core;
       target.stars.push(slot.stars);
     }
-    const rows = [...targets.values()].sort(
-      (a, b) =>
-        Number(b.carry) - Number(a.carry) ||
-        Number(b.core) - Number(a.core) ||
-        b.cost - a.cost,
-    );
+    const rows = [...targets.values()];
+    if (!comp.generated)
+      rows.sort(
+        (a, b) =>
+          Number(b.carry) - Number(a.carry) ||
+          Number(b.core) - Number(a.core) ||
+          b.cost - a.cost,
+      );
     const terms = [
       comp.title,
       comp.style,
@@ -78,8 +137,9 @@ export function planFor(board, { owned, contested, goal, targets }) {
 
 export function choices(plans, { sort, query, avoid }) {
   const words = query.trim().split(/\s+/).map(normalize).filter(Boolean);
-  const tier = (a, b) =>
-    tierOrder.indexOf(a.comp.tier) - tierOrder.indexOf(b.comp.tier);
+  const rank = (p) =>
+    p.comp.generated ? tierOrder.length : tierOrder.indexOf(p.comp.tier);
+  const tier = (a, b) => rank(a) - rank(b);
   const fit = (a, b) =>
     b.ready - a.ready || b.coreHeld - a.coreHeld || a.disputed - b.disputed;
   const byCost = (a, b) => a.cost - b.cost;
@@ -124,6 +184,7 @@ export function restore(raw, catalog) {
   const valid = (id) =>
     Object.hasOwn(catalog.units, id) && catalog.units[id].cost > 0;
   const state = initialPlan();
+  if (catalog.imported) state.imported = catalog.imported;
   if (!raw || typeof raw !== "object") return state;
   for (const [id, n] of Object.entries(raw.owned ?? {})) {
     if (valid(id) && Number.isInteger(n) && n > 0 && n <= 27)

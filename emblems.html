@@ -96,7 +96,16 @@
           <div class="head">
             <h2 id="title"></h2>
             <span id="price" title="Gold to buy one copy of each unit"></span>
-            <button id="mirror" title="Mirror the board">
+            <button id="replace" title="Find a replacement for a unit" disabled>
+              <svg viewBox="0 0 24 24">
+                <path d="M3 7h17l-4-4m4 4-4 4m5 6H4l4 4m-4-4 4-4" /></svg
+              >Replace
+            </button>
+            <button
+              id="mirror"
+              aria-label="Mirror the board"
+              title="Mirror the board"
+            >
               <svg viewBox="0 0 24 24">
                 <path d="M12 3v18M8 6 3 12l5 6zM16 6l5 6-5 6z" /></svg
               >Mirror
@@ -116,6 +125,10 @@
             role="group"
             aria-label="Final board viewed from your side"
           ></div>
+          <div class="edit-line" hidden>
+            <span id="edit-label" role="status"></span>
+            <button id="undo-edit">Undo swap</button>
+          </div>
           <div class="legend">
             <span class="gold">Carry</span><span class="mint">Main tank</span
             ><span id="move-note">Tap two hexes to swap</span>
@@ -129,6 +142,17 @@
                 <path d="M4 16q-2 0-2-2V4q0-2 2-2h10q2 0 2 2" /></svg
               ><span>Copy team code</span>
             </button>
+            <a
+              id="buy-plan"
+              title="Price this board with your Pivot inventory"
+              aria-disabled="true"
+            >
+              <svg viewBox="0 0 24 24">
+                <path
+                  d="M2 4h3l3 12h11l3-9H6M10 21a1 1 0 1 0 0-2 1 1 0 0 0 0 2m8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2"
+                /></svg
+              >Buy list</a
+            >
           </div>
           <div id="note"></div>
         </div>
@@ -171,6 +195,35 @@
         <button class="mobile back">Edit emblems ↑</button>
       </aside>
     </main>
+    <dialog id="subs" aria-labelledby="sub-title">
+      <form method="dialog">
+        <h2 id="sub-title">Replace a unit</h2>
+        <button>Cancel</button>
+      </form>
+      <div id="outgoing" role="group" aria-label="Unit to replace"></div>
+      <div class="sub-filters">
+        <input
+          type="search"
+          id="sub-search"
+          placeholder="Find a unit or trait"
+          aria-label="Filter by unit or trait"
+          autocomplete="off"
+        />
+        <select id="sub-sort" aria-label="Sort replacements">
+          <option value="fit">Best fit</option>
+          <option value="traits">Most traits</option>
+          <option value="cost">Cheapest</option>
+          <option value="owned" id="owned-first" hidden>Owned first</option>
+        </select>
+        <label><input type="checkbox" id="protect" />Keep emblems active</label>
+      </div>
+      <div class="sub-heading">
+        <span id="sub-total" role="status"></span><span>Active</span
+        ><span>Trait changes &amp; emblem moves</span><span>Cost</span>
+      </div>
+      <div id="sub-results"></div>
+      <p id="sub-info"></p>
+    </dialog>
     <dialog id="pool">
       <form method="dialog">
         <h2></h2>
@@ -207,10 +260,25 @@
         holders, favoring TFT Academy recommendations and compatible stats.
       </p>
       <p>
-        Automatic carries are ranged. Pick a specific carry to play melee. Level
-        7 targets a three-star three-cost pair with at most one four-cost flex.
-        Level 8 uses units costing up to four. Level 9 adds one unit up to five
-        gold. Gold totals buy one copy of each champion.
+        Automatic carries are ranged. Choose a melee carry with the carry menu
+        or Replace. Level 7 targets a three-star three-cost pair with at most
+        one four-cost flex. Level 8 uses units costing up to four. Level 9 adds
+        one unit up to five gold. Gold totals buy one copy of each champion.
+      </p>
+      <h3>Replacing units</h3>
+      <p>
+        Choose Replace, then the unit you missed. The list compares active
+        breakpoints, emblem moves and the cost of one copy. Carry and tank
+        alternatives keep the same role and cost. Locked units stay put.
+        Selecting a replacement keeps every other unit in place. Use the arrow
+        keys and Enter to choose a match. If you have copies in Pivot, sort by
+        Owned first to check your bench. Changing emblems, locks, exclusions or
+        reroll mode generates fresh boards.
+      </p>
+      <p>
+        Buy list opens this lineup in Pivot with the copies you already own.
+        Field, Core and Plan let you switch between one copy each, core upgrades
+        and the full star targets.
       </p>
       <h3>In game</h3>
       <p>

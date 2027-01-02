@@ -130,7 +130,8 @@ try {
   let requests = 0;
   await p.route("**/api/guide", (r) => {
     requests++;
-    return r.fulfill({ json: catalog });
+    // The simulated live response must stay fresh even when the seed ages.
+    return r.fulfill({ json: { ...catalog, checked: Date.now() } });
   });
   await p.getByRole("link", { name: "Pivot", exact: true }).click();
   await p.waitForSelector(".line");

@@ -54,7 +54,7 @@ try {
   assert.match(await p.innerText("#members"), /Jazz.*emblem/);
   assert((await p.locator(".piece.dim").count()) > 0);
   await click(".build:nth-child(2) .gear:not(.special)");
-  assert.equal(await p.locator("#item-info span").count(), 2);
+  assert.equal(await p.locator("#item-info > span").count(), 2);
   const original = await grid();
   const carry = p.locator(".main-carry");
   const open = p.locator(".empty").first();
