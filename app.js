@@ -181,11 +181,17 @@ const feedOptions = { days: 7, kind: "All", hidden: new Set(), limit: 10 };
 
 document.body.insertAdjacentHTML("afterbegin", characterArt());
 const motion = startMotion(buildSheet);
+// The native close event is queued. Remove a dismissed deep link before
+// reload or a late sync can open the same dialog again.
+function clearModalRoute() {
+  const route = decodeRoute(location.search);
+  if (route.profile || route.match || route.daily) writeRoute();
+}
+dialog.addEventListener("cancel", clearModalRoute);
 dialog.addEventListener("close", () => {
   if (dialog.open) return;
   openProfile = null;
-  const route = decodeRoute(location.search);
-  if (route.profile || route.match || route.daily) writeRoute();
+  clearModalRoute();
   dialog.innerHTML = "";
   motion.mount();
 });
@@ -1088,7 +1094,7 @@ function modal(title, html) {
   dialog.innerHTML =
     "<article><h2>" +
     title +
-    '</h2><button aria-label="Close" onclick="document.querySelector(\'dialog\').close()">' +
+    '</h2><button aria-label="Close" onclick="dismissModal()">' +
     icon("x") +
     "</button></article>" +
     html;
@@ -2245,6 +2251,10 @@ function showMatch(m, round = null) {
   for (const detail of dialog.querySelectorAll(".game")) detail.open = true;
 }
 Object.assign(window, {
+  dismissModal: () => {
+    clearModalRoute();
+    dialog.close();
+  },
   playFive: () => five.open(),
   changeBoard,
   togglePodiums,

@@ -63,6 +63,7 @@ try {
   await p.waitForSelector(".five-reveal .hit");
   await p.keyboard.press("Escape");
   await p.waitForSelector("dialog", { state: "hidden" });
+  assert.equal(new URL(p.url()).search, "");
   await p.reload();
   await ready();
   const syncCalls = calls;
