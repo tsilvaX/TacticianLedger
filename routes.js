@@ -10,8 +10,16 @@ export const awardTabs = [
   "Records",
   "Set 19 builds",
   "Item stats",
+  "Scouting",
 ];
-const awardNames = ["exclusive", "shared", "records", "builds", "items"];
+const awardNames = [
+  "exclusive",
+  "shared",
+  "records",
+  "builds",
+  "items",
+  "scout",
+];
 const tabs = ["titles", "boards", "stats", "history", "room"];
 const handles = ["thorns", "homeless", "oink", "kotori"];
 const queues = new Map([
@@ -67,8 +75,14 @@ export function decodeRoute(search) {
   const sessionId = publicMid(q.get("session"));
   const match = publicMid(q.get("match"));
   const profile = byHandle(q.get("player"));
+  const daily =
+    !match &&
+    !profile &&
+    (q.get("daily") === "today" || /^\d{4}-\d{2}-\d{2}$/.test(q.get("daily")))
+      ? q.get("daily")
+      : null;
   const page =
-    match || profile
+    match || profile || daily
       ? 0
       : sessionId || q.get("session") === "latest"
         ? 4
@@ -87,7 +101,18 @@ export function decodeRoute(search) {
   const tab = tabs.indexOf(q.get("tab"));
   const titleView =
     awardTabs[awardNames.indexOf(q.get("list"))] ?? awardTabs[0];
+  const unit = q.get("unit");
+  const scope = q.has("for") ? byHandle(q.get("for")) : "";
   return {
+    scout:
+      page === 2 &&
+      titleView === "Scouting" &&
+      scope !== null &&
+      q.getAll("unit").length === 1 &&
+      q.getAll("for").length <= 1 &&
+      Object.hasOwn(catalog.champions, unit)
+        ? { id: unit, scope }
+        : null,
     page,
     standingsView:
       page === 0 && !match && !profile && boards.includes(q.get("board"))
@@ -96,6 +121,7 @@ export function decodeRoute(search) {
     queue,
     count,
     sessionId,
+    daily,
     match,
     profile,
     tab: tab >= 0 ? tab : 4,
@@ -116,6 +142,7 @@ export function dashboardPath({
   count = 20,
   titleView,
   build,
+  scout,
   sessionId,
   duel,
   player,
@@ -128,6 +155,18 @@ export function dashboardPath({
   else if (page > 0 && pages[page]) q.set("view", pages[page]);
   if (page === 2 && awardTabs.indexOf(titleView) > 0)
     q.set("list", awardNames[awardTabs.indexOf(titleView)]);
+  if (
+    page === 2 &&
+    titleView === "Scouting" &&
+    scout &&
+    Object.hasOwn(catalog.champions, scout.id)
+  ) {
+    const handle = handles[squad.indexOf(scout.scope)];
+    if (!scout.scope || handle) {
+      q.set("unit", scout.id);
+      if (handle) q.set("for", handle);
+    }
+  }
   if (page === 2 && build) {
     const key = buildKey(titleView, build.key);
     const handle = handles[squad.indexOf(build.scope)];

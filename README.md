@@ -26,6 +26,22 @@ Scroll the trios panel for more results within the current filters. Vertical div
 
 The browser initially reads a per-champion snapshot or local cache, requests the selected comp’s key units and checks again every five minutes while visible. Server responses use a five-minute Vercel CDN cache and up to five minutes of stale-while-revalidate. A source failure keeps the timestamped fallback. Mismatched patches are never joined. The build splits `guide-seed.json.gz` into per-unit JSON files. Regenerate the fallback with `npm run data:guide` on Node 24. The build and tests run offline.
 
+## Daily Five
+
+Select **Daily Five** in the home banner or open `/?daily=today`. Guess who played a final board, then compare two anonymous boards from the same lobby. The daily uses five distinct matches from the bundled public Set 19 archive. Everyone on the same archive sees the same questions for that UTC date. Players with no eligible boards stay out of the choices. The order of the two boards is independent of the placements. A qualifying board has at least five recognized units.
+
+Tap an answer or press its number, then press Enter to continue. Picks lock after the first answer. The result shows a review of each round and the last seven daily challenges. Completing a day counts toward the streak regardless of score. Progress, streak and personal best stay in this browser. **Copy result** copies a score grid and a date link with no player names, boards or answers. Links older than the playable week open today. Refreshing the bundled snapshot can change a day's questions. An incompatible answer key is ignored.
+
+**Guess who** and **Board duels** are unscored practice modes for the daily streak. They draw up to five different lobbies from the current leaderboard selection, including live updates, and stay local. A short history yields fewer questions. No matching shared lobbies means no duels.
+
+## Scouting
+
+**Scout** next to Compare comps opens the champion with the most recorded contests in the current selection. **Awards → Scouting** opens the full table. A row counts one board per player and match when a champion held at least two items. Two copies on the same board still count once. Open and contested averages use only reported lobby data. Contested means another player had the same champion with at least two items. Missing reports stay in overall results and the Unknown column. Contest rate uses the known boards as its denominator. Change subtracts the open average from the contested average. Lower placement is better. These are observed outcomes, with no adjustment for comp, stage, patch or player skill.
+
+Expand a champion to compare players and open matching games with the unit highlighted. Frequent items count at most once per qualifying board. Their links lead to Item stats, which also includes single-item holders. **Squad contests** finds two or more friends itemizing the same champion in the same selected match, even when the full lobby report is unavailable. Click the lobby to open its recap. A champion link carries the queue, game window and optional public player. Search terms, local player IDs and imports are excluded.
+
+Run `node tools/check-five-scout.js` against the local server to exercise both features with deterministic fixtures, keyboard controls, clipboard sharing and narrow layouts.
+
 ## Navigation and sharing
 
 On the dashboard, **Compact** folds the three podiums into a row of winners. This setting stays in the current browser. Expand the podiums to see all three places and the deciding statistic when scores tie. The podiums keep their own scoring windows.

@@ -1,0 +1,607 @@
+.home #playFive {
+  background: #d0f89f;
+  color: #19211c;
+  border-color: #e3ffbf;
+  font-weight: 850;
+}
+.home #playFive:hover {
+  background: #e1ffc0;
+}
+dialog:has(.five, .five-loading) {
+  width: min(910px, 96vw);
+  max-height: 94dvh;
+  padding: clamp(12px, 2vw, 24px);
+  background: linear-gradient(148deg, #2a2441, #1c1b28 47%);
+}
+dialog:has(.five)::backdrop {
+  background: #080712d9;
+  backdrop-filter: none;
+}
+dialog:has(.five) article {
+  margin: 0 0 2px;
+}
+dialog:has(.five) h2 {
+  font-size: clamp(22px, 3.1vw, 28px);
+}
+.five {
+  --gold: #ffda74;
+  --good: #86ebc1;
+  --bad: #ffa2b3;
+  font-variant-numeric: tabular-nums;
+}
+.five-note,
+.five-row,
+.five-actions,
+.five-review {
+  font-size: 13px;
+  color: var(--muted);
+}
+.five-note {
+  margin-bottom: 18px;
+}
+.five-row,
+.five-actions,
+.five-row strong,
+.five-picks,
+.five-reveal > div,
+.five-result,
+.five-total,
+.five-total span,
+.five-rounds summary,
+.five-rounds summary strong {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.five-row {
+  justify-content: space-between;
+}
+.five-row strong,
+.five-rounds summary strong {
+  font-size: 15px;
+  color: #f6f4ff;
+  min-width: 0;
+}
+.five-row strong svg:not(.avatar) {
+  color: var(--gold);
+  width: 17px;
+}
+.five-meta {
+  font-weight: 700;
+}
+.five-meter {
+  display: flex;
+  gap: 6px;
+  margin: 9px 0;
+}
+.five-meter span {
+  height: 5px;
+  flex: 1;
+  background: #49465e;
+  border-radius: 5px;
+}
+.five-meter .hit {
+  background: var(--good);
+}
+.five-meter .miss {
+  background: var(--bad);
+}
+.five-meter .now {
+  background: var(--lavender);
+}
+dialog .five h3 {
+  text-align: center;
+  font: 800 clamp(19px, 3.8vw, 30px) BG;
+  margin: 17px 0;
+}
+.five [tabindex="-1"] {
+  outline: none;
+}
+.five-board {
+  background:
+    radial-gradient(#bbb1f610 1px, transparent 1.4px) center / 13px 13px,
+    #12121e;
+  border: 1px solid #3d3b55;
+  border-radius: 15px;
+  padding: 10px 14px 16px;
+  margin: 10px 0;
+}
+.five-board .five-row {
+  min-height: 30px;
+}
+.five-letter {
+  background: #50406e;
+  color: #e7d8ff;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  flex: none;
+}
+.five-board + .five-board .five-letter {
+  background: #334461;
+  color: #b1e0ff;
+}
+.five-row > span:last-child {
+  margin-left: auto;
+  flex: none;
+}
+.five-units {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 12px 0 0;
+}
+.five-unit {
+  width: clamp(49px, 7.4vw, 69px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-align: center;
+  color: #e4e1f3;
+}
+.five-unit .portrait,
+.five-unit .unknown {
+  width: 87%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.five-unit .portrait img {
+  height: 100%;
+  border: 2px solid var(--cost, #9291ae);
+}
+.five-unit .gear {
+  display: flex;
+  gap: 2px;
+  justify-content: center;
+}
+.five-unit .gear img {
+  border-radius: 3px;
+  width: clamp(14px, 2.2vw, 20px);
+  height: auto;
+  aspect-ratio: 1;
+}
+.missing-kit {
+  font-size: 10px;
+  color: var(--muted);
+}
+.five-picks {
+  display: grid;
+  grid-template-columns: repeat(var(--choices), minmax(0, 1fr));
+  margin-top: 18px;
+}
+dialog .five-picks button:not(.dark) {
+  background: #2d2a42;
+  border: 1px solid #58536e;
+  border-radius: 13px;
+  min-height: 66px;
+  padding: 9px 12px;
+  font-size: clamp(13px, 1.6vw, 16px);
+  justify-content: center;
+  overflow-wrap: anywhere;
+  gap: 9px;
+  color: white;
+}
+.five-picks .face {
+  width: 42px;
+  height: 42px;
+}
+.five-picks kbd {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border: 1px solid #716a89;
+  border-radius: 6px;
+  font: 700 12px DM;
+  color: #ded6ff;
+  flex: none;
+}
+.five-picks kbd svg {
+  width: 15px;
+}
+dialog .five-picks button:enabled:is(:hover, :focus-visible) {
+  background: #443861;
+  border-color: var(--lavender);
+}
+dialog .five-picks button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+dialog .five-picks .hit:disabled {
+  background: #203d37;
+  border-color: #62d6ab;
+}
+dialog .five-picks .miss:disabled {
+  background: #422734;
+  border-color: #d96a84;
+}
+.five-picks .hit kbd,
+.five-result.hit {
+  color: var(--good);
+  border-color: currentColor;
+}
+.five-picks .miss kbd,
+.five-result.miss {
+  color: var(--bad);
+  border-color: currentColor;
+}
+.five-picks .other > * {
+  opacity: 0.6;
+}
+.five-reveal {
+  min-height: 48px;
+  margin-top: 12px;
+}
+.five-reveal > span:only-child {
+  margin: auto;
+  text-align: center;
+  flex: auto;
+}
+.five-reveal > div {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  color: #d8d4eb;
+}
+.five-result {
+  font-size: 14px;
+  font-weight: 800;
+  gap: 4px;
+}
+.five-reveal .dark {
+  flex: none;
+}
+.five-board .face,
+.five-rounds summary .face {
+  width: 29px;
+  height: 29px;
+}
+.five .place {
+  width: 25px;
+  height: 26px;
+  flex: none;
+  font-size: 14px;
+}
+.five-total {
+  gap: 20px;
+  padding: 10px 0 16px;
+}
+.five-total > b {
+  font: 800 72px/1 BG;
+  color: var(--lime);
+}
+.five-total > b span {
+  display: inline;
+  font-size: 32px;
+  color: var(--muted);
+}
+.five-total strong {
+  display: block;
+  font: 800 24px BG;
+  margin-bottom: 5px;
+}
+.five-total span {
+  font-size: 14px;
+  color: #cdc9e0;
+}
+.five-total span svg {
+  color: var(--gold);
+}
+.five-total button {
+  margin-left: auto;
+}
+.five-rounds details {
+  border-bottom: var(--divider);
+  margin: 0;
+}
+.five-rounds summary {
+  padding: 10px 0;
+  display: grid;
+  grid-template-columns: 25px 118px 1fr 60px 19px;
+  min-height: 58px;
+}
+.five-rounds summary::-webkit-details-marker {
+  display: none;
+}
+.five-rounds summary:hover strong {
+  color: var(--lime);
+}
+.five-rounds details[open] summary > svg {
+  transform: rotate(180deg);
+}
+.five-review {
+  margin: 6px 0;
+}
+.five-actions {
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.five-actions > :first-child {
+  margin-right: auto;
+}
+.five-actions button {
+  color: #d2b6ff;
+}
+.five-actions button:hover {
+  color: var(--lime);
+}
+@media (min-width: 621px) and (max-width: 1000px) {
+  .lineup-launch button {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .home .lineup-launch {
+    margin-left: 4px;
+  }
+  .home label {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 730px) {
+  .five-picks kbd {
+    display: none;
+  }
+  .five-picks :is(.hit, .miss) kbd {
+    display: grid;
+    border: 0;
+    width: 14px;
+  }
+  .five-picks .face {
+    width: 35px;
+    height: 35px;
+  }
+  dialog .five-picks button:not(.dark) {
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+    position: relative;
+  }
+  .five-picks :is(.hit, .miss) kbd {
+    position: absolute;
+    top: 3px;
+    right: 7px;
+  }
+  .five-unit {
+    width: clamp(48px, 12vw, 61px);
+    font-size: 10px;
+    gap: 5px;
+  }
+  .five-units {
+    gap: 9px 6px;
+  }
+  .five-board {
+    padding: 7px 7px 11px;
+  }
+  .five-row,
+  .five-note,
+  .five-actions,
+  .five-review {
+    font-size: 12px;
+  }
+  .five-board .five-row {
+    gap: 5px;
+  }
+  .five-row strong,
+  .five-rounds summary strong {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .five-total {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .five-total > b {
+    font-size: 54px;
+  }
+  .five-total strong {
+    font-size: 20px;
+  }
+  .five-total span {
+    font-size: 12px;
+  }
+  .five-rounds summary {
+    grid-template-columns: 16px minmax(46px, 21%) 1fr 18px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .five-rounds summary > span:last-of-type {
+    display: none;
+  }
+  .five-result {
+    font-size: 12px;
+  }
+  .five-result svg {
+    width: 14px;
+  }
+  .five-actions {
+    gap: 6px;
+  }
+  .five-actions span {
+    width: 100%;
+  }
+  .five-actions button {
+    font-size: 12px;
+    gap: 5px;
+  }
+}
+@media (max-width: 1100px) {
+  .home:has(#playFive) label span {
+    display: none;
+  }
+}
+@media (max-width: 805px) {
+  .home:has(#playFive) label {
+    display: none;
+  }
+  .home .lineup-launch:has(#playFive) {
+    margin-left: 0;
+  }
+}
+@media (max-width: 510px) {
+  .five-total .dark {
+    width: 100%;
+    justify-content: center;
+  }
+  .five-units {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    justify-items: center;
+  }
+  .five-unit {
+    width: 100%;
+    max-width: 61px;
+  }
+  .five-unit .gear img {
+    width: min(4.2vw, 18px);
+  }
+  .five-board .five-row > span:last-child {
+    font-size: 10px;
+  }
+  .five-reveal .dark {
+    padding: 8px 12px;
+  }
+  .five-picks {
+    gap: 6px;
+  }
+  dialog .five-picks button:not(.dark) {
+    font-size: 12px;
+    min-height: 52px;
+  }
+  .five-rounds summary strong {
+    flex-wrap: wrap;
+  }
+  .five-rounds summary .face {
+    display: none;
+  }
+  .five-note {
+    font-size: 11px;
+  }
+}
+@media (max-width: 365px) {
+  .home .lineup-launch:has(#playFive) button {
+    font-size: 10px;
+    padding-inline: 5px;
+  }
+  .five-board .face {
+    display: none;
+  }
+  .five-unit .portrait span {
+    font-size: 9px;
+  }
+  .five-result svg {
+    display: none;
+  }
+}
+
+.five-unit .portrait img {
+  min-width: 0;
+  width: 100%;
+}
+.five-unit .portrait {
+  height: auto;
+  min-width: 0;
+  display: grid;
+}
+.five-unit .portrait img {
+  aspect-ratio: 1;
+}
+@media (max-width: 730px) {
+  dialog .five h3 {
+    margin: 10px 0;
+  }
+  .five-reveal:has(> span:only-child) {
+    display: none;
+  }
+  .five-picks {
+    margin-top: 10px;
+  }
+  .five-note {
+    margin-bottom: 10px;
+  }
+}
+.five-actions {
+  padding-top: 9px;
+  border-top: var(--divider);
+  margin-top: 7px;
+}
+@media (max-width: 510px) {
+  dialog .five-picks.five-names button:not(.dark) {
+    font-size: 11px;
+    gap: 4px;
+    padding: 6px 3px;
+  }
+  .five-actions span {
+    display: none;
+  }
+  .five-actions {
+    justify-content: center;
+  }
+  .five-actions button {
+    min-height: 36px;
+  }
+}
+@media (max-width: 360px) {
+  .five-actions button svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .five-reveal .five-result {
+    animation: five-in 0.18s ease-out;
+  }
+  @keyframes five-in {
+    from {
+      opacity: 0.5;
+      transform: translateY(3px);
+    }
+  }
+}
+.five-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  padding: 6px 0 12px;
+  border-bottom: var(--divider);
+}
+dialog .five-week button:not(.dark) {
+  display: grid;
+  gap: 3px;
+  justify-content: center;
+  font-size: 13px;
+  color: #dfceff;
+  background: #302b45;
+  border-radius: 9px;
+  border: 1px solid transparent;
+}
+.five-week button span {
+  font-size: 11px;
+  color: #bdb8d4;
+}
+dialog .five-week .played:not(.dark) {
+  color: var(--lime);
+}
+dialog .five-week button:not(.dark):is(:hover, [aria-pressed="true"]) {
+  border-color: #b098e7;
+  background: #423358;
+}
+@media (max-width: 490px) {
+  .five-week {
+    gap: 3px;
+  }
+  dialog .five-week button:not(.dark),
+  .five-week button span {
+    font-size: 10px;
+    padding-inline: 0;
+  }
+  .five-week button span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

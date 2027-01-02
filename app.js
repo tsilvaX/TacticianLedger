@@ -8,6 +8,9 @@ import {
 import { compLibrary } from "./builds.js";
 import { reviewUI } from "./review.js";
 import { items, wearers } from "./equipment.js";
+import { holdings } from "./scouting.js";
+import { scoutingUI } from "./scouting-ui.js";
+import { fiveUI } from "./five-ui.js";
 import { formViews } from "./form.js";
 import { boardView, placementBoard } from "./placement-board.js";
 import { filters, bookmarks, historyControls, matchFilter } from "./history.js";
@@ -178,7 +181,7 @@ dialog.addEventListener("close", () => {
   if (dialog.open) return;
   openProfile = null;
   const route = decodeRoute(location.search);
-  if (route.profile || route.match) writeRoute();
+  if (route.profile || route.match || route.daily) writeRoute();
   dialog.innerHTML = "";
   motion.mount();
 });
@@ -322,6 +325,29 @@ const options = (arr, current) =>
         "</option>",
     )
     .join("");
+const five = fiveUI({
+  icon,
+  esc,
+  avatar,
+  name,
+  portrait,
+  gear,
+  chip,
+  compName,
+  modal,
+  dialog,
+  snapshotRequest,
+  selection: () => ({
+    players,
+    scope: [
+      sample ? "Demo" : "",
+      $("#queue").selectedOptions[0].text,
+      $("#count").selectedOptions[0].text,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  }),
+});
 const reports = formViews({
   icon,
   name,
@@ -383,7 +409,12 @@ function mountStandings() {
       (p) => featured(p)[0]?.name,
     );
   };
-  root.insertAdjacentHTML("beforeend", builds.teaser(players));
+  const teasers = builds.teaser(players) + scouting.teaser(players);
+  if (teasers)
+    root.insertAdjacentHTML(
+      "beforeend",
+      '<div class="scout-links">' + teasers + "</div>",
+    );
 }
 const builds = compLibrary({
   gear,
@@ -419,6 +450,52 @@ const builds = compLibrary({
   options,
 });
 builds.restore(titleView, initialRoute.build);
+const scouting = scoutingUI({
+  icon,
+  portrait,
+  name,
+  avatar,
+  esc,
+  gear,
+  chip,
+  options,
+  gameMeta,
+  showGames: (i, scout, label) =>
+    profile(i, 3, false, { ...filters(), focus: { scout, label } }),
+  openMatch: (mid) => showMatch(matchHistory(crew).find((m) => m.mid === mid)),
+  openItem: (unit, key, scope) => {
+    titleView = "Item stats";
+    builds.restore(titleView, {
+      key: unit + "|" + key,
+      scope: scope || "squad",
+      compare: false,
+    });
+    renderResults();
+    writeRoute(true);
+    $(".award-tabs")?.scrollIntoView({ block: "start" });
+  },
+  canShare: (scope) =>
+    !sample &&
+    (scope
+      ? publicHandle(players.find((p) => p.id === scope))
+      : players.every(publicHandle)),
+  copy: (id, scope, button) =>
+    copyUrl(
+      new URL(
+        dashboardPath({
+          page: 2,
+          titleView,
+          queue,
+          count,
+          scout: { id, scope },
+        }),
+        location.origin,
+      ),
+      button,
+    ),
+  onChange: () => writeRoute(),
+});
+scouting.reset(initialRoute.scout?.id, initialRoute.scout?.scope);
 const reviews = reviewUI({
   esc,
   icon,
@@ -562,7 +639,7 @@ function renderPage() {
     return;
   }
   $("main").innerHTML =
-    `<section class="${page === 0 ? (compact ? "home compact" : "home") : ""}"><div><label><b></b>${sample ? "Demo · " : ""}Set 19 <span>&nbsp;/ &nbsp;${crew.length} players</span></label>${page === 0 && (sample || roster.length) ? `<div class="lineup-launch"><button onclick="showLineup()">${icon("users")}Lineup</button>${playControl()}${podiumControl()}</div>` : ""}<h1>${["Squad standings", "Rivalries", "Hall of fame", "Activity"][page]}<em>.</em></h1></div>${hero()}</section>
+    `<section class="${page === 0 ? (compact ? "home compact" : "home") : ""}"><div><label><b></b>${sample ? "Demo · " : ""}Set 19 <span>&nbsp;/ &nbsp;${crew.length} players</span></label>${page === 0 && (sample || roster.length) ? `<div class="lineup-launch"><button onclick="showLineup()">${icon("users")}Lineup</button>${playControl()}${podiumControl()}${sample ? "" : `<button id="playFive" onclick="playFive()">${five.label()}</button>`}</div>` : ""}<h1>${["Squad standings", "Rivalries", "Hall of fame", "Activity"][page]}<em>.</em></h1></div>${hero()}</section>
 ${page === 0 ? podiums() : ""}
 <article class="${page === 3 ? "feed-head" : page === 0 ? "leader-heading" : ""}"><h2>${icon(navIcons[page])}${tabs[page]}</h2>${page === 0 ? boardSwitch() : ""}<select aria-label="Queue" id="queue">${options(
       [
@@ -637,7 +714,10 @@ function renderResults() {
       ? '<div id="activity">' + showActivity() + "</div>"
       : !players.length &&
           page !== 0 &&
-          !(page === 2 && ["Set 19 builds", "Item stats"].includes(titleView))
+          !(
+            page === 2 &&
+            ["Set 19 builds", "Item stats", "Scouting"].includes(titleView)
+          )
         ? "No matches in this selection."
         : page === 0
           ? '<div id="standings"></div>' +
@@ -654,6 +734,7 @@ function renderResults() {
     if (players.length) showReceipts();
   }
   builds.mount($("#buildLibrary"), players);
+  scouting.mount($("#scout"), players);
   mountChart();
 }
 function sortedPlayers() {
@@ -843,13 +924,15 @@ function awardsView() {
   const showItems = titleView === "Item stats";
   return `<div class="segmented award-tabs">${awardTabs.map((t) => `<button class="${t === titleView ? "active" : ""}" onclick="viewAwards('${t}')">${t === "Set 19 builds" ? "Comp stats" : t}</button>`).join("")}</div>
  ${
-   titleView === "Records"
-     ? views.recordBook(insights(), players)
-     : titleView === "Set 19 builds" || showItems
-       ? '<div id="buildLibrary">' +
-         builds.controls(players, showItems) +
-         "</div>"
-       : awardLibrary(list, exclusive)
+   titleView === "Scouting"
+     ? scouting.controls(players)
+     : titleView === "Records"
+       ? views.recordBook(insights(), players)
+       : titleView === "Set 19 builds" || showItems
+         ? '<div id="buildLibrary">' +
+           builds.controls(players, showItems) +
+           "</div>"
+         : awardLibrary(list, exclusive)
  }
  `;
 }
@@ -859,6 +942,7 @@ function viewAwards(t) {
   writeRoute();
   $("#body").innerHTML = awardsView();
   builds.mount($("#buildLibrary"), players);
+  scouting.mount($("#scout"), players);
 }
 function portrait(id, tier) {
   const c = catalog.champions[id];
@@ -1187,7 +1271,11 @@ function gameDetails(player, g, inline = false) {
     delta != null && rank?.before?.label && rank.after?.label
       ? `<div class="rank-change"><span>${esc(rank.before.label)}</span>${icon("arrow-right")}<span>${esc(rank.after.label)}</span>${rank.inferred ? "<small>From next ranked start</small>" : ""}</div>`
       : "";
-  const targets = !inline && wearers(g, profileHistory.focus?.gear);
+  const targets =
+    !inline &&
+    (profileHistory.focus?.scout
+      ? holdings(g).get(profileHistory.focus.scout.id)?.units
+      : wearers(g, profileHistory.focus?.gear));
   const mini = g.units
     .map((u) => portrait(championId(u.character_id), u.tier))
     .join("");
@@ -1241,7 +1329,7 @@ function paintProfileHistory() {
         .map((game) => gameDetails(player, game))
         .join("")
     : historyUI.empty(state);
-  if (state.focus?.gear && games.length)
+  if ((state.focus?.gear || state.focus?.scout) && games.length)
     rows.querySelector(".game").open = true;
   for (const button of rows.querySelectorAll("[data-shift]"))
     button.onclick = () => {
@@ -1635,7 +1723,8 @@ function redrawMatches() {
   const active = document.activeElement;
   const liveRecap = dialog.open && dialog.querySelector(".recap-actions");
   const restoreRecap = liveRecap && recapState(active);
-  const searchId = ["find", "awardQuery"].includes(active?.id) && active.id;
+  const searchId =
+    ["find", "awardQuery", "scoutFind"].includes(active?.id) && active.id;
   const field =
     active?.closest(".history-tools") &&
     (active.closest("dialog") ? "dialog" : "#receipts");
@@ -1870,6 +1959,7 @@ function writeRoute(push = false) {
     count,
     titleView,
     build: sample ? null : builds.selection(titleView),
+    scout: sample || titleView !== "Scouting" ? null : scouting.selection(),
     sessionId: sample ? null : session,
     duel: sample ? null : [players[a], players[b]],
   });
@@ -1896,6 +1986,7 @@ function pickSession(index) {
 function openLinkedView(waiting = false) {
   if (dialog.open || sample || page !== 0) return;
   const request = decodeRoute(location.search);
+  if (request.daily) return five.open(request.daily);
   if (request.match) {
     const match = matchHistory(crew).find((m) => m.mid === request.match);
     if (match) showMatch(match);
@@ -1936,6 +2027,7 @@ window.addEventListener("popstate", () => {
   queue = route.queue;
   titleView = route.titleView;
   builds.restore(titleView, route.build);
+  scouting.reset(route.scout?.id, route.scout?.scope);
   draw();
   openLinkedView(syncing);
 });
@@ -2094,6 +2186,7 @@ function showMatch(m, round = null) {
   for (const detail of dialog.querySelectorAll(".game")) detail.open = true;
 }
 Object.assign(window, {
+  playFive: () => five.open(),
   changeBoard,
   togglePodiums,
   toggleTrios: reviews.toggle,
@@ -2175,6 +2268,12 @@ Object.assign(window, {
   },
   openTitleRace,
   titleGames,
+  openScout: (id) => {
+    scouting.reset(id);
+    titleView = "Scouting";
+    routePage(2);
+    revealScout();
+  },
   openComps: () => {
     builds.reset();
     titleView = "Set 19 builds";
@@ -2206,6 +2305,7 @@ Object.assign(window, {
   },
   toggleDemo: () => {
     sample = !sample;
+    scouting.reset();
     builds.reset();
     archiveView = { ids: new Set(), mode: "all", limit: 12 };
     receiptFilters[0] = filters();
@@ -2217,6 +2317,12 @@ Object.assign(window, {
 draw();
 if (initialRoute.standingsView !== "overview")
   $(".leader-heading")?.scrollIntoView({ block: "start" });
+function revealScout() {
+  const unit = $('.scout-row[aria-expanded="true"]');
+  if (unit && innerHeight < 520) unit.scrollIntoView({ block: "start" });
+  else $(".award-tabs")?.scrollIntoView({ block: "start" });
+}
+if (initialRoute.scout) revealScout();
 if (initialRoute.build) $(".award-tabs")?.scrollIntoView({ block: "start" });
 if (location.hash)
   try {
@@ -2253,6 +2359,7 @@ if (warmStart) {
     openLinkedView();
   });
 } else firstSync.then(() => openLinkedView());
+window.addEventListener("focus", five.updateBadge);
 window.addEventListener("pageshow", (e) => {
   if (e.persisted && !sample) syncAll(true);
 });
