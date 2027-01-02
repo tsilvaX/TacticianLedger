@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#10141c" />
+    <title>Emblems · Tactician Ledger</title>
+    <link rel="preconnect" href="https://assets.tftacademy.com" />
+    <link
+      rel="preload"
+      as="font"
+      href="/dm-sans.woff2"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="preload" as="fetch" href="/tree-data.json" crossorigin />
+    <link rel="stylesheet" href="/emblems.css" />
+    <script type="module" src="/emblems.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <a class="brand" href="/" aria-label="Tactician Ledger home"
+          ><svg viewBox="0 0 24 24">
+            <path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" /></svg
+          ><b>Tactician Ledger</b></a
+        >
+        <nav>
+          <a href="/">Dashboard</a><a href="/anvil">Anvil</a
+          ><a href="/pivot">Pivot</a>
+          <h1>
+            <svg viewBox="0 0 24 24">
+              <path
+                d="m12 2 9 4v6q-1 7-9 10-8-3-9-10V6zM8 10l4 5 4-5-4-4z"
+              /></svg
+            >Emblems
+          </h1>
+        </nav>
+        <button id="about" title="Data and solver assumptions">
+          How it works
+        </button>
+        <button id="share" disabled>
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 1 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 1 0 7 7L12 19"
+            /></svg
+          ><span>Copy link</span>
+        </button>
+        <button id="reset" disabled>Reset</button>
+      </div>
+    </header>
+    <p id="loading" role="status">Loading Set 19 units…</p>
+    <main hidden>
+      <aside id="input" class="panel">
+        <div class="head">
+          <h2>Emblems <small id="total"></small></h2>
+          <button class="link" id="clear">Clear</button>
+        </div>
+        <div id="picks"></div>
+        <div class="search">
+          <svg viewBox="0 0 24 24">
+            <circle cx="10" cy="10" r="7" />
+            <path d="m15 15 6 6" /></svg
+          ><input
+            type="search"
+            id="find"
+            aria-label="Find an emblem"
+            placeholder="Find an emblem"
+            autocomplete="off"
+          /><kbd>/</kbd>
+        </div>
+        <div id="emblems"></div>
+        <div class="constraints">
+          <h3>Board settings</h3>
+          <label>Carry<select id="carry"></select></label>
+          <label>Main tank<select id="tank"></select></label>
+          <div>
+            <button data-pool="avoid">Exclude <b>0</b></button
+            ><button data-pool="collab">Collab <b>0</b></button>
+          </div>
+        </div>
+        <button class="mobile jump">View board ↓</button>
+      </aside>
+      <section id="solution">
+        <div class="panel setup">
+          <div class="head">
+            <h2>Horizontal boards</h2>
+            <span id="busy" role="status"></span>
+            <div
+              class="switch"
+              id="level"
+              role="group"
+              aria-label="Board level"
+            >
+              <button data-level="7">7 · Reroll</button
+              ><button data-level="8">8</button
+              ><button data-level="9">9</button>
+            </div>
+          </div>
+          <div id="lines" role="group" aria-label="Generated boards"></div>
+        </div>
+        <div id="no-board" class="panel" hidden>
+          No legal lineup for these choices. Remove an exclusion or try a
+          different carry.
+        </div>
+        <div class="panel board-panel">
+          <div class="head">
+            <h2 id="title"></h2>
+            <span id="price" title="Gold to buy one copy of each unit"></span>
+            <button id="mirror" title="Mirror the board">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 3v18M8 6 3 12l5 6zM16 6l5 6-5 6z" /></svg
+              >Mirror
+            </button>
+            <button
+              id="restore"
+              title="Restore suggested positioning"
+              aria-label="Restore suggested positioning"
+            >
+              <svg viewBox="0 0 24 24">
+                <path d="M3 12a9 9 0 1 1 3 6.7M3 4v8h8" />
+              </svg>
+            </button>
+          </div>
+          <div
+            id="grid"
+            role="group"
+            aria-label="Final board viewed from your side"
+          ></div>
+          <div class="legend">
+            <span class="gold">Carry</span><span class="mint">Main tank</span
+            ><span id="move-note">Tap two hexes to swap</span>
+            <button
+              id="code"
+              title="Copy units for the in-game TFT Team Planner"
+              disabled
+            >
+              <svg viewBox="0 0 24 24">
+                <rect x="8" y="8" width="13" height="13" rx="2" />
+                <path d="M4 16q-2 0-2-2V4q0-2 2-2h10q2 0 2 2" /></svg
+              ><span>Copy team code</span>
+            </button>
+          </div>
+          <div id="note"></div>
+        </div>
+        <div class="panel trait-panel">
+          <div class="head">
+            <h2 id="active"></h2>
+            <span id="jazz"></span>
+          </div>
+          <div id="traits"></div>
+          <div id="members"></div>
+          <details id="missed">
+            <summary></summary>
+            <div id="partials"></div>
+          </details>
+        </div>
+      </section>
+      <aside id="details">
+        <div class="panel">
+          <div class="head">
+            <h2>Emblem holders</h2>
+            <span id="used"></span>
+          </div>
+          <div id="holders"></div>
+        </div>
+        <div class="panel">
+          <div class="head">
+            <h2>Core items</h2>
+            <span>Target builds</span>
+          </div>
+          <div id="items"></div>
+          <div id="item-info" role="status"></div>
+        </div>
+        <div class="panel late">
+          <div class="head">
+            <h2 id="late-title">Level 9 options</h2>
+            <span id="late-note">Keep all eight</span>
+          </div>
+          <div id="next"></div>
+        </div>
+        <button class="mobile back">Edit emblems ↑</button>
+      </aside>
+    </main>
+    <dialog id="pool">
+      <form method="dialog">
+        <h2></h2>
+        <button>Done</button>
+      </form>
+      <p></p>
+      <div class="pool-search">
+        <input
+          type="search"
+          id="units-query"
+          placeholder="Find a unit"
+          aria-label="Find units"
+        /><button id="remove-pool">Clear</button>
+      </div>
+      <div id="roster"></div>
+    </dialog>
+    <dialog id="help">
+      <form method="dialog">
+        <h2>How Emblems works</h2>
+        <button>Close</button>
+      </form>
+      <p id="stamp"></p>
+      <h3>The Trait Tree</h3>
+      <p>
+        Pick each emblem you own. Tap again for duplicates, up to six. Tap a
+        slotted emblem to remove it. The Trait Tree gives three. A board without
+        emblems is a natural starting point.
+      </p>
+      <h3>Horizontal search</h3>
+      <p>
+        Ledger tries carry and tank pairs, adds units and swaps flex slots. It
+        rewards active emblems, different non-unique traits, Jazz, a balanced
+        frontline and carry synergies. Emblems go to different non-native
+        holders, favoring TFT Academy recommendations and compatible stats.
+      </p>
+      <p>
+        Automatic carries are ranged. Pick a specific carry to play melee. Level
+        7 targets a three-star three-cost pair with at most one four-cost flex.
+        Level 8 uses units costing up to four. Level 9 adds one unit up to five
+        gold. Gold totals buy one copy of each champion.
+      </p>
+      <h3>In game</h3>
+      <p>
+        Copy team code puts the units on your clipboard. Paste it into TFT’s
+        Team Planner to track them in your shop. Copy link shares the Ledger
+        plan with emblem holders and positioning. Select any item to see its
+        recipe.
+      </p>
+      <h3>What the board assumes</h3>
+      <p>
+        Stars are targets. Five-cost additions are one star. K/DA counts stars,
+        including emblem holders. Add this lobby’s Collab units manually. Unique
+        traits, conditional transformations, summons and extra team slots do not
+        add to the displayed trait count.
+      </p>
+      <p>
+        Positioning follows range and frontline roles. Mirror to match enemy
+        threats or swap hexes yourself. Items come from each unit’s recommended
+        craftables in order, with a slot reserved for any emblem. These are
+        generated suggestions. They have no measured placement or win rate.
+      </p>
+      <p>
+        Set 19 units, breakpoints and items from
+        <a
+          href="https://tftacademy.com/tierlist/items"
+          target="_blank"
+          rel="noopener"
+          >TFT Academy ↗</a
+        >. No published comps are used. Shared links rebuild the selected inputs
+        with the latest data.
+      </p>
+    </dialog>
+  </body>
+</html>

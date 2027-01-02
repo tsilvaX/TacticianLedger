@@ -1107,3 +1107,12 @@ dialog form {
     display: flex;
   }
 }
+@media (max-width: 420px) {
+  .bar nav {
+    gap: 0;
+  }
+  .bar nav > * {
+    padding: 5px;
+    font-size: 11px;
+  }
+}

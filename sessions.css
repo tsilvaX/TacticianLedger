@@ -469,7 +469,7 @@ dialog .recap-actions button:not(.dark) {
 @media (max-width: 700px) {
   nav {
     display: grid;
-    grid-template-columns: repeat(7, auto);
+    grid-template-columns: repeat(8, auto);
     gap: 2px;
   }
   nav span:has(+ .short-tab) {

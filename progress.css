@@ -335,3 +335,48 @@ button.current-run:not(.dark) {
     width: fit-content;
   }
 }
+@media (min-width: 701px) and (max-width: 1500px) {
+  header nav {
+    gap: 2px;
+  }
+  header nav button {
+    padding: 7px;
+    gap: 5px;
+  }
+}
+@media (min-width: 701px) and (max-width: 1390px) {
+  header nav svg {
+    display: none;
+  }
+  header nav button {
+    font-size: 13px;
+    padding-inline: 5px;
+  }
+}
+@media (min-width: 1001px) and (max-width: 1110px) {
+  header nav button {
+    font-size: 12px;
+    padding-inline: 3px;
+  }
+  header strong {
+    font-size: 18px;
+  }
+}
+@media (max-width: 450px) {
+  header nav {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3px;
+  }
+  header nav button {
+    flex-direction: row;
+    font-size: 11px;
+    justify-content: center;
+    gap: 4px;
+    padding: 7px 0;
+  }
+  header nav svg {
+    width: 14px;
+    height: 14px;
+  }
+}

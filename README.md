@@ -2,6 +2,16 @@
 
 Set 19 TFT stats for a small NA squad. Run on Node 24 with `npm ci` and `npm start`. Open http://127.0.0.1:3000. Run `npm test` for scoring, migration and data checks. With the local server running, `node tools/check-ui.js` checks history migration, paging and bedroom controls against an isolated fixture. Set `CHROMIUM_PATH` if your Chromium executable is outside `/usr/bin/chromium`. `npm run build` creates static assets in dist. Vercel also serves api/sync.js and api/refresh.js.
 
+## Emblems
+
+Open `/emblems` to build a horizontal Set 19 team. Press / to search, then Enter to add an emblem. For The Trait Tree, add all three. Repeat a pick to count duplicates. Remove copies in the top row. Lock a carry or main tank, exclude contested units and mark this lobby’s Collab champions. Select a trait to see who activates it. Numbers next to K/DA are stars. Select a recommended item to see the recipe.
+
+Level 8 starts from ranged four-cost carries and four-cost tanks. You can also lock a melee carry. Level 9 tests each available one-unit addition and keeps the original eight and their emblems. Level 7 builds around a pair of three-cost reroll targets with at most one four-cost flex. The planner tries eligible pairs, adds and swaps units for active emblems, trait breadth, Jazz, frontline and carry synergy, then matches each emblem to a distinct non-native holder. It uses champion recommendations and role fit. Individual target builds reserve a slot for any emblem. The results are heuristic and have no measured placement. Summons, unique traits and special transformations are outside the count.
+
+Mirror or tap two hexes to swap. **Copy team code** exports just the roster for TFT’s Team Planner. **Copy link** rebuilds the current plan and custom positioning using the latest data. An asset update can change which team wins the search.
+
+The browser solves in a worker from the local snapshot and checks `/api/emblems` for updated TFT Academy unit, item and trait assets. It reads the displayed patch from the item page. The planner never reads published comps. Regenerate the fallback with `npm run data:emblems`. Run `node tools/check-emblems.js` with the local server running to test the planner, fallback and mobile layouts.
+
 ## Pivot
 
 Open `/pivot` from the dashboard to plan a roll-down. Enter copies on your board and bench with a click (+1), Shift-click (+3), or right-click (−1). Press / to search for a unit and Enter to add it. Use **Contested** to flag opponents’ units. The app reads TFT Academy boards from the existing guide catalog with a timestamped fallback. All planning after loading runs locally. The plan survives reloads in the same tab.

@@ -4,6 +4,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/anvil", "destination": "/guide.html" },
+    { "source": "/emblems", "destination": "/emblems.html" },
     { "source": "/pivot", "destination": "/pivot.html" }
   ],
   "crons": [

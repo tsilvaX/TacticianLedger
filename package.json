@@ -6,6 +6,7 @@
     "start": "node --env-file-if-exists=.env server.js",
     "test": "node --test",
     "build": "node build.js",
+    "data:emblems": "node tools/emblems.js",
     "data:guide": "node tools/guide.js",
     "data:catalog": "node tools/catalog.js",
     "data:matches": "node tools/snapshot.js"

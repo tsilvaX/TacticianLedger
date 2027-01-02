@@ -663,7 +663,10 @@ function renderPage() {
     "<span>Anvil</span></button>" +
     "<button onclick=\"location.href='/pivot'\">" +
     icon("shuffle") +
-    "<span>Pivot</span></button>";
+    "<span>Pivot</span></button>" +
+    "<button onclick=\"location.href='/emblems'\">" +
+    icon("shield") +
+    "<span>Emblems</span></button>";
   if (page === 4) {
     const group = findSession(groupList, sessionId);
     currentSession = group ? recap(group) : null;

@@ -1,4 +1,10 @@
 export const files = {
+  "/emblems.html": "emblems.html",
+  "/emblems.js": "emblems.js",
+  "/emblems.css": "emblems.css",
+  "/tree-core.js": "tree-core.js",
+  "/tree-worker.js": "tree-worker.js",
+  "/tree-data.json": "tree-data.json",
   "/progress.css": "progress.css",
   "/progress.js": "progress.js",
   "/pivot.html": "pivot.html",

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { files } from "./assets.js";
 import { dashboard } from "./icon-sheet.js";
 import { sync } from "./api/sync.js";
+import { treeResponse } from "./api/emblems.js";
 import { guideResponse } from "./api/guide.js";
 import { gunzipSync } from "node:zlib";
 let seed;
@@ -20,6 +21,15 @@ createServer(async (req, res) => {
       res.statusCode = status;
       return json(body);
     }
+    if (pathname === "/api/emblems") {
+      try {
+        return json(await treeResponse());
+      } catch {
+        res.statusCode = 503;
+        return json({ error: "Unavailable" });
+      }
+    }
+    if (pathname === "/emblems") return res.end(await readFile("emblems.html"));
     if (pathname === "/pivot") return res.end(await readFile("pivot.html"));
     if (pathname === "/anvil") return res.end(await readFile("guide.html"));
     const id = pathname.match(/^\/guide-data\/(\w+)\.json$/)?.[1];
