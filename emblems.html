@@ -15,38 +15,27 @@
     />
     <link rel="preload" as="fetch" href="/tree-data.json" crossorigin />
     <link rel="stylesheet" href="/emblems.css" />
+    <link rel="stylesheet" href="/site-nav.css" />
     <script type="module" src="/emblems.js"></script>
   </head>
   <body>
-    <header>
-      <div class="bar">
-        <a class="brand" href="/" aria-label="Tactician Ledger home"
-          ><svg viewBox="0 0 24 24">
-            <path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" /></svg
-          ><b>Tactician Ledger</b></a
-        >
-        <nav>
-          <a href="/">Dashboard</a><a href="/anvil">Anvil</a
-          ><a href="/pivot">Pivot</a>
-          <h1>
+    <!-- icons -->
+    <header class="site-header">
+      <div class="site-bar">
+        <!-- site-nav -->
+        <div class="site-actions">
+          <button id="about" title="Data and solver assumptions">
+            How it works
+          </button>
+          <button id="share" disabled>
             <svg viewBox="0 0 24 24">
               <path
-                d="m12 2 9 4v6q-1 7-9 10-8-3-9-10V6zM8 10l4 5 4-5-4-4z"
+                d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 1 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 1 0 7 7L12 19"
               /></svg
-            >Emblems
-          </h1>
-        </nav>
-        <button id="about" title="Data and solver assumptions">
-          How it works
-        </button>
-        <button id="share" disabled>
-          <svg viewBox="0 0 24 24">
-            <path
-              d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 1 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 1 0 7 7L12 19"
-            /></svg
-          ><span>Copy link</span>
-        </button>
-        <button id="reset" disabled>Reset</button>
+            ><span>Copy link</span>
+          </button>
+          <button id="reset" disabled>Reset</button>
+        </div>
       </div>
     </header>
     <p id="loading" role="status">Loading Set 19 units…</p>
@@ -239,9 +228,11 @@
       </p>
       <p>
         Positioning follows range and frontline roles. Mirror to match enemy
-        threats or swap hexes yourself. Items come from each unit’s recommended
-        craftables in order, with a slot reserved for any emblem. These are
-        generated suggestions. They have no measured placement or win rate.
+        threats. Drag a unit or tap two hexes to swap. This tab remembers your
+        board until you reset it or close the tab. Items come from each unit’s
+        recommended craftables in order, with a slot reserved for any emblem.
+        These are generated suggestions. They have no measured placement or win
+        rate.
       </p>
       <p>
         Set 19 units, breakpoints and items from

@@ -38,7 +38,20 @@ const license = readFileSync(
   new URL("./node_modules/lucide/LICENSE", import.meta.url),
   "utf-8",
 );
-export const iconSheet = `<svg style="position:absolute;width:0;height:0" aria-hidden="true"><metadata>${escapeXML(license)}</metadata><defs>${names.map(group).join("")}</defs></svg>`;
+const sheet = (icons) =>
+  `<svg style="position:absolute;width:0;height:0" aria-hidden="true"><metadata>${escapeXML(license)}</metadata><defs>${icons.map(group).join("")}</defs></svg>`;
+export const iconSheet = sheet(names);
+export const navSheet = sheet([
+  "layers",
+  "trophy",
+  "swords",
+  "award",
+  "activity",
+  "calendar-days",
+  "anvil",
+  "shuffle",
+  "shield",
+]);
 
 export function dashboard(template) {
   return template.replace("<!-- icons -->", () => iconSheet);

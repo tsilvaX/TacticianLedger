@@ -56,6 +56,15 @@ try {
   await click(".build:nth-child(2) .gear:not(.special)");
   assert.equal(await p.locator("#item-info span").count(), 2);
   const original = await grid();
+  const carry = p.locator(".main-carry");
+  const open = p.locator(".empty").first();
+  const spot = await open.getAttribute("data-cell");
+  await carry.hover();
+  assert.equal(await p.locator(".build.related").count(), 1);
+  await carry.dragTo(open);
+  assert.equal(await carry.getAttribute("data-cell"), spot);
+  await click("#restore");
+  assert.deepEqual(await grid(), original);
   await click("#mirror");
   assert.notDeepEqual(await grid(), original);
   await click(".piece");
@@ -69,6 +78,12 @@ try {
     custom,
   );
   assert.match(await clipboard("code"), /^02[0-9A-F]{27}000TFTSet19$/);
+  await p.route("**/api/guide*", (r) => r.abort());
+  await click('.site-tabs a[href="/pivot"]');
+  await p.waitForURL(origin + "/pivot");
+  await click('.site-tabs a[href="/emblems"]');
+  await ready();
+  assert.deepEqual(await grid(), nine);
   const url = await clipboard("share");
   assert(url.startsWith(origin + "/emblems?"));
   online = true;
@@ -109,7 +124,7 @@ try {
     const over = await p.evaluate(() =>
       [
         ...document.querySelectorAll(
-          "html,.bar,.panel,.head,#picks,#emblems button,#lines button,.build,.holder,.constraints,.switch,.legend",
+          "html,.site-bar,.panel,.head,#picks,#emblems button,#lines button,.build,.holder,.constraints,.switch,.legend",
         ),
       ]
         .filter((x) => x.scrollWidth > x.clientWidth + 1)

@@ -143,7 +143,7 @@ try {
   await click(".history-nav button:nth-child(2)");
   assert.ok(await p.locator(".history-three").count());
   await close();
-  await click("nav button:nth-child(4)");
+  await click("nav a:nth-child(4)");
   await p.selectOption(".feed select", "Results");
   await click(".activity-row");
   await p.waitForSelector("dialog .game[open]");
@@ -151,7 +151,7 @@ try {
   await click("dialog .dark");
   assert.match((await download).suggestedFilename(), /\.png$/);
   await close();
-  await click("nav button:nth-child(3)");
+  await click("nav a:nth-child(3)");
   await p.fill("#awardQuery", "Alt + F8");
   assert.equal(await p.locator(".titleCard:visible").count(), 1);
   await click(".race-open:visible");
@@ -333,7 +333,7 @@ try {
     ),
   );
   await q.keyboard.press("Escape");
-  await q.locator("nav button").nth(1).click();
+  await q.locator("nav a").nth(1).click();
   await q.locator(".pair-list button[aria-pressed=false]").first().click();
   const duel = q.locator(".duel h2 span");
   const lead = await duel.allInnerTexts();
@@ -359,14 +359,14 @@ try {
     390,
   );
   const pairUrl = q.url();
-  await q.locator("nav button").nth(2).click();
+  await q.locator("nav a").nth(2).click();
   await q.locator(".segmented button").nth(2).click();
   await q.goBack();
   await q.waitForSelector(".duel");
   assert.equal(q.url(), pairUrl);
   await q.goForward();
   await q.waitForSelector(".records");
-  await q.locator("nav button").first().click();
+  await q.locator("nav a").first().click();
   console.log(
     "Placement distribution, pair selection, swapping and shared outcomes passed",
   );
@@ -565,7 +565,7 @@ try {
     await q.locator('[data-kit="three"]').getAttribute("aria-pressed"),
     "true",
   );
-  await q.locator("nav button").first().click();
+  await q.locator("nav a").first().click();
   await q.goBack();
   await q.waitForSelector(".reference-result");
   assert.equal(q.url(), publicTrio);

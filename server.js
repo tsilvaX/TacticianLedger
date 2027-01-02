@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { files } from "./assets.js";
-import { dashboard } from "./icon-sheet.js";
+import { pageHtml, pages } from "./site-nav.js";
 import { sync } from "./api/sync.js";
 import { treeResponse } from "./api/emblems.js";
 import { guideResponse } from "./api/guide.js";
@@ -29,9 +29,13 @@ createServer(async (req, res) => {
         return json({ error: "Unavailable" });
       }
     }
-    if (pathname === "/emblems") return res.end(await readFile("emblems.html"));
-    if (pathname === "/pivot") return res.end(await readFile("pivot.html"));
-    if (pathname === "/anvil") return res.end(await readFile("guide.html"));
+    const page = Object.keys(pages).find(
+      (file) => pages[file] === pathname || "/" + file === pathname,
+    );
+    if (page) {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      return res.end(pageHtml(await readFile(page, "utf8"), page));
+    }
     const id = pathname.match(/^\/guide-data\/(\w+)\.json$/)?.[1];
     if (id) {
       seed ??= JSON.parse(gunzipSync(await readFile("guide-seed.json.gz")));
@@ -51,8 +55,6 @@ createServer(async (req, res) => {
         svg: "image/svg+xml",
       }[pathname.split(".").pop()] || "text/html",
     );
-    if (pathname === "/")
-      return res.end(dashboard(await readFile(files[pathname], "utf8")));
     res.end(await readFile(files[pathname]));
   } catch (e) {
     json({ error: e.message });

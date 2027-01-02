@@ -8,7 +8,7 @@ Open `/emblems` to build a horizontal Set 19 team. Press / to search, then Enter
 
 Level 8 starts from ranged four-cost carries and four-cost tanks. You can also lock a melee carry. Level 9 tests each available one-unit addition and keeps the original eight and their emblems. Level 7 builds around a pair of three-cost reroll targets with at most one four-cost flex. The planner tries eligible pairs, adds and swaps units for active emblems, trait breadth, Jazz, frontline and carry synergy, then matches each emblem to a distinct non-native holder. It uses champion recommendations and role fit. Individual target builds reserve a slot for any emblem. The results are heuristic and have no measured placement. Summons, unique traits and special transformations are outside the count.
 
-Mirror or tap two hexes to swap. **Copy team code** exports just the roster for TFT’s Team Planner. **Copy link** rebuilds the current plan and custom positioning using the latest data. An asset update can change which team wins the search.
+Drag a unit or select two hexes to swap. Hover or focus a unit to highlight its traits, emblem and item row. The current plan is kept in this browser tab while you switch tools. Reset clears it. **Copy team code** exports just the roster for TFT’s Team Planner. **Copy link** rebuilds the current plan and custom positioning using the latest data. An asset update can change which team wins the search.
 
 The browser solves in a worker from the local snapshot and checks `/api/emblems` for updated TFT Academy unit, item and trait assets. It reads the displayed patch from the item page. The planner never reads published comps. Regenerate the fallback with `npm run data:emblems`. Run `node tools/check-emblems.js` with the local server running to test the planner, fallback and mobile layouts.
 
@@ -63,6 +63,8 @@ Expand a champion to compare players and open matching games with the unit highl
 Run `node tools/check-five-scout.js` against the local server to exercise both features with deterministic fixtures, keyboard controls, clipboard sharing and narrow layouts.
 
 ## Navigation and sharing
+
+All pages use the same eight navigation links. The build and local server include them in the initial HTML through `site-nav.js`. The dashboard handles ordinary clicks on its five views locally, preserving filters. Use `node tools/check-navigation.js` with a local server to check all destinations and responsive layouts.
 
 On the dashboard, **Compact** folds the three podiums into a row of winners. This setting stays in the current browser. Expand the podiums to see all three places and the deciding statistic when scores tie. The podiums keep their own scoring windows.
 

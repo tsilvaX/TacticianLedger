@@ -637,36 +637,10 @@ function renderPage() {
   bingoUI.pause();
   sheet.unmount();
   document.title = tabs[page] + " · Tactician Ledger";
-  $("nav").innerHTML =
-    tabs
-      .map(
-        (t, i) =>
-          '<button class="' +
-          (page === i ? "active" : "") +
-          '" ' +
-          (page === i ? 'aria-current="page" ' : "") +
-          'onclick="go(' +
-          i +
-          ')">' +
-          icon(navIcons[i]) +
-          "<span>" +
-          t +
-          "</span>" +
-          (i < 2
-            ? '<span class="short-tab">' + ["Ranks", "VS"][i] + "</span>"
-            : "") +
-          "</button>",
-      )
-      .join("") +
-    "<button onclick=\"location.href='/anvil'\">" +
-    icon("anvil") +
-    "<span>Anvil</span></button>" +
-    "<button onclick=\"location.href='/pivot'\">" +
-    icon("shuffle") +
-    "<span>Pivot</span></button>" +
-    "<button onclick=\"location.href='/emblems'\">" +
-    icon("shield") +
-    "<span>Emblems</span></button>";
+  for (const tab of document.querySelectorAll(".site-tabs [data-view]")) {
+    if (+tab.dataset.view === page) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
+  }
   if (page === 4) {
     const group = findSession(groupList, sessionId);
     currentSession = group ? recap(group) : null;
@@ -2103,6 +2077,23 @@ function switchBingo(show) {
   writeRoute(true);
   $('.session-switch [aria-pressed="true"]')?.focus({ preventScroll: true });
 }
+// Keep the current squad filters for in-page switches. Modified clicks
+// and links to the three tools retain normal browser navigation.
+$(".site-tabs").addEventListener("click", (event) => {
+  const tab = event.target.closest("a[data-view]");
+  if (
+    !tab ||
+    event.defaultPrevented ||
+    event.button ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
+  event.preventDefault();
+  routePage(+tab.dataset.view);
+});
 function routePage(i, showBingo = false) {
   bingo = showBingo;
   through = null;

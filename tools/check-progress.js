@@ -24,7 +24,7 @@ try {
     const overflow = await p.evaluate(() =>
       [
         ...document.querySelectorAll(
-          "html,header,nav,.row,dialog[open],.profile-history,section:not(.home),.bar,.search-row,.section-head,#pool,#shopping,.tray,#matches,.backup,.line-key,.budget,.pool-band,.faces,#mobile",
+          "html,header,nav,.row,dialog[open],.profile-history,section:not(.home),.site-bar,.search-row,.section-head,#pool,#shopping,.tray,#matches,.backup,.line-key,.budget,.pool-band,.faces,#mobile",
         ),
       ]
         .filter((x) => x.scrollWidth > x.clientWidth + 1)
@@ -132,7 +132,7 @@ try {
     requests++;
     return r.fulfill({ json: catalog });
   });
-  await p.getByRole("button", { name: "Pivot", exact: true }).click();
+  await p.getByRole("link", { name: "Pivot", exact: true }).click();
   await p.waitForSelector(".line");
   await p.waitForFunction(() =>
     document.querySelector("#source").textContent.startsWith("Patch"),

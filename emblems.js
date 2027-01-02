@@ -45,7 +45,16 @@ let data,
   trait = "",
   poolType = "",
   copyTimers = new Map();
-const params = new URLSearchParams(location.search);
+// A fresh link from a friend always wins over the current tab's plan.
+const sessionKey = "ledger.emblems.19";
+function previousPlan() {
+  try {
+    return sessionStorage.getItem(sessionKey) || "";
+  } catch {
+    return "";
+  }
+}
+const params = new URLSearchParams(location.search || previousPlan());
 const incoming = {
   level: params.get("level"),
   tank: params.get("tank"),
@@ -239,6 +248,10 @@ $("clear").onclick = () => {
 };
 $("reset").onclick = () => {
   initial = false;
+  if (location.search) history.replaceState(null, "", "/emblems");
+  try {
+    sessionStorage.removeItem(sessionKey);
+  } catch {}
   state = normalizeTree(data);
   ninth = -1;
   $("find").value = "";
@@ -386,7 +399,10 @@ function draw(keepGrid = false) {
   drawItems();
   drawNext();
 }
+let dragOrigin = null;
 function drawGrid() {
+  dragOrigin = null;
+  pointTo("");
   const list = current.ids;
   $("grid").innerHTML = Array.from(
     { length: 4 },
@@ -410,10 +426,10 @@ function drawGrid() {
           ]
             .filter(Boolean)
             .join(" · ");
-          return `<button class="hex piece c${u.cost} ${i === 0 ? "main-carry" : i === 1 ? "main-tank" : ""}" data-cell="${n}" data-id="${id}" aria-pressed="${picked === n}" aria-label="${esc(label)}" title="${esc(label)}">
+          return `<button draggable="true" class="hex piece c${u.cost} ${i === 0 ? "main-carry" : i === 1 ? "main-tank" : ""}" data-cell="${n}" data-id="${id}" aria-pressed="${picked === n}" aria-label="${esc(label)}" title="${esc(label)}">
      <span class="hex-art">${img("champions/champion_icons", id, u.name)}</span>
-     <span class="stars">${"★".repeat(current.stars[i])}</span>
-     <span class="hex-label">${name(id)}</span>
+     <span class="stars s${current.stars[i]}">${"★".repeat(current.stars[i])}</span>
+     <span class="hex-label${u.name.length > 8 ? " long" : ""}">${name(id)}</span>
      ${held ? `<span class="hex-emblem">${badge(held.trait)}</span>` : ""}
    </button>`;
         })
@@ -422,9 +438,19 @@ function drawGrid() {
   ).join("");
   $("move-note").textContent =
     picked < 0
-      ? "Tap two hexes to swap"
+      ? matchMedia("(pointer: fine)").matches
+        ? "Drag or click two hexes"
+        : "Tap two hexes to swap"
       : "Select a destination · Esc to cancel";
   $("restore").disabled = slots.every((id, i) => id === defaultSlots[i]);
+  if (picked < 0) {
+    const link = new URL(urlForPlan());
+    try {
+      sessionStorage.setItem(sessionKey, link.search);
+    } catch {}
+    if (location.search && !initial && link.search !== location.search)
+      history.replaceState(null, "", link.href);
+  }
   highlight();
   const note = [];
   const active = (id) => current.traits.some((t) => t.id === id && t.active);
@@ -438,10 +464,82 @@ function drawGrid() {
   $("note").textContent = note.join(" ");
   $("note").hidden = !note.length;
 }
-$("grid").onclick = (e) => {
+const board = $("grid");
+// Tie the portrait, item row, emblem and contributing traits together
+// without changing a pinned trait or rebuilding the board on pointer moves.
+let pointed = "";
+function pointTo(id) {
+  if (id === pointed) return;
+  pointed = id;
+  for (const row of document.querySelectorAll(
+    "#grid .piece, #details [data-for], #traits [data-trait]",
+  )) {
+    const match =
+      id &&
+      (row.dataset.id === id ||
+        row.dataset.for === id ||
+        (row.dataset.trait &&
+          current.traits
+            .find((t) => t.id === row.dataset.trait)
+            ?.members.some((m) => m.id === id)));
+    row.classList.toggle("related", !!match);
+  }
+}
+function traceUnit(e) {
+  if (dragOrigin || !canChoose() || e.pointerType === "touch") return;
+  const row = e.target.closest(".piece, [data-for]");
+  pointTo(row?.dataset.id || row?.dataset.for || "");
+}
+main.addEventListener("pointerover", traceUnit);
+main.addEventListener("focusin", traceUnit);
+main.addEventListener("pointerleave", () => pointTo(""));
+main.addEventListener("focusout", () => pointTo(""));
+
+function endDrag() {
+  board.querySelector(".drop")?.classList.remove("drop");
+  dragOrigin?.classList.remove("dragging");
+  dragOrigin = null;
+}
+board.ondragstart = (e) => {
+  const piece = e.target.closest(".piece");
+  if (!piece || !canChoose()) {
+    e.preventDefault();
+    return;
+  }
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", units[piece.dataset.id].name);
+  dragOrigin = piece;
+  requestAnimationFrame(() => {
+    if (dragOrigin === piece) piece.classList.add("dragging");
+  });
+};
+board.ondragover = (e) => {
+  if (!dragOrigin || !canChoose()) return;
+  const to = e.target.closest("[data-cell]");
+  const active = board.querySelector(".drop");
+  if (active !== to) {
+    active?.classList.remove("drop");
+    to?.classList.add("drop");
+  }
+  if (!to) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+};
+board.ondragend = endDrag;
+board.ondrop = (e) => {
+  e.preventDefault();
+  const cell = e.target.closest("[data-cell]");
+  if (!dragOrigin || !cell || !canChoose()) return endDrag();
+  picked = +dragOrigin.dataset.cell;
+  endDrag();
+  moveTo(+cell.dataset.cell);
+};
+board.onclick = (e) => {
   const cell = e.target.closest("[data-cell]");
   if (!cell || !canChoose()) return;
-  const n = +cell.dataset.cell;
+  moveTo(+cell.dataset.cell);
+};
+function moveTo(n) {
   if (picked >= 0) {
     [slots[picked], slots[n]] = [slots[n], slots[picked]];
     picked = -1;
@@ -451,7 +549,7 @@ $("grid").onclick = (e) => {
   $("grid")
     .querySelector('[data-cell="' + n + '"]')
     .focus({ preventScroll: true });
-};
+}
 $("mirror").onclick = () => {
   if (!canChoose()) return;
   slots = slots.map((_, i) => slots[i + 6 - 2 * (i % 7)]);
@@ -513,7 +611,7 @@ function drawItems() {
         .map((h) => {
           const t = current.traits.find((t) => t.id === h.trait),
             recommended = data.emblems[h.trait].preferred.includes(h.unit);
-          return `<button class="holder" data-show="${h.trait}" title="Highlight ${traitName(h.trait)}">${badge(h.trait)}<span><b>${traitName(h.trait)}</b><small class="${t.active ? "" : "warn"}">${t.active ? t.count + (h.trait === KDA ? "★" : "") + " active" : "Needs " + (t.next - t.count) + " more"}</small></span><span class="arrow">→</span>${portrait(h.unit)}<span><b>${name(h.unit)}</b><small>${recommended ? "Academy pick" : "Role fit"}</small></span></button>`;
+          return `<button class="holder" data-for="${h.unit}" data-show="${h.trait}" title="Highlight ${traitName(h.trait)}">${badge(h.trait)}<span><b>${traitName(h.trait)}</b><small class="${t.active ? "" : "warn"}">${t.active ? t.count + (h.trait === KDA ? "★" : "") + " active" : "Needs " + (t.next - t.count) + " more"}</small></span><span class="arrow">→</span>${portrait(h.unit)}<span><b>${name(h.unit)}</b><small>${recommended ? "Academy pick" : "Role fit"}</small></span></button>`;
         })
         .join("")
     : "<p>Pick an emblem to find a holder and activate its trait.</p>";
@@ -530,7 +628,7 @@ function drawItems() {
           return `<button class="gear ${id === row.emblem ? "special" : ""}" data-item="${id}" data-gear="${esc(label)}" aria-label="${esc(label)}" title="${esc(label)}">${img("items", id, label)}</button>`;
         })
         .join("");
-      return `<div class="build">${portrait(u.id)}<span><b>${name(u.id)}</b><small>${row.label} · ${current.stars[current.ids.indexOf(u.id)]}★</small></span>${icons}</div>`;
+      return `<div class="build" data-for="${u.id}">${portrait(u.id)}<span><b>${name(u.id)}</b><small>${row.label} · ${current.stars[current.ids.indexOf(u.id)]}★</small></span>${icons}</div>`;
     })
     .join("");
   const first = $("items").querySelector(".gear:not(.special)");

@@ -1,6 +1,3 @@
-nav .short-tab {
-  display: none;
-}
 .last-session,
 .session-actions,
 .session-share,
@@ -391,23 +388,7 @@ dialog .recap-actions button:not(.dark) {
 .recap-actions span {
   margin-right: auto;
 }
-@media (max-width: 1360px) and (min-width: 1001px) {
-  nav {
-    gap: 2px;
-  }
-  nav button {
-    padding: 9px;
-    font-size: 13px;
-  }
-}
-@media (min-width: 821px) and (max-width: 1150px) {
-  header nav svg {
-    display: none;
-  }
-  nav button {
-    padding: 6px;
-  }
-}
+
 @media (max-width: 1100px) {
   .session-layout {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
@@ -467,28 +448,6 @@ dialog .recap-actions button:not(.dark) {
   }
 }
 @media (max-width: 700px) {
-  nav {
-    display: grid;
-    grid-template-columns: repeat(8, auto);
-    gap: 2px;
-  }
-  nav span:has(+ .short-tab) {
-    display: none;
-  }
-  nav .short-tab {
-    display: block;
-  }
-  nav button {
-    flex-direction: column;
-    padding: 5px 0;
-    font-size: 12px;
-    gap: 4px;
-  }
-  header nav svg {
-    display: block;
-    width: 18px;
-    height: 18px;
-  }
   .sources > span {
     line-height: 1.45;
     text-wrap: balance;
@@ -614,9 +573,6 @@ dialog .recap-actions button:not(.dark) {
   }
 }
 @media (max-width: 400px) {
-  nav button {
-    font-size: 11px;
-  }
   .last-session .face {
     width: 26px;
     height: 26px;

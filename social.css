@@ -539,23 +539,8 @@ dialog:has(.pod-log) {
 .slip > .caption > button:first-of-type {
   margin-left: auto;
 }
-@media (max-width: 1140px) {
-  nav button {
-    padding: 9px;
-    font-size: 13px;
-  }
-}
+
 @media (max-width: 1000px) {
-  header > div {
-    flex-wrap: wrap;
-    height: auto;
-    padding: 12px 0;
-  }
-  nav {
-    order: 3;
-    width: 100%;
-    justify-content: space-between;
-  }
   .activity-grid {
     grid-template-columns: 1fr;
     gap: 16px;
@@ -613,14 +598,7 @@ dialog:has(.pod-log) {
     top: 8%;
     width: 31%;
   }
-  nav button {
-    font-size: 12px;
-    padding: 7px;
-    gap: 4px;
-  }
-  nav svg {
-    display: none;
-  }
+
   .activity-grid {
     margin-top: 16px;
   }
@@ -634,10 +612,6 @@ dialog:has(.pod-log) {
   }
 }
 @media (max-width: 390px) {
-  nav button {
-    font-size: 11px;
-    padding: 6px 3px;
-  }
   .section-heading select {
     max-width: 90px;
     font-size: 11px;

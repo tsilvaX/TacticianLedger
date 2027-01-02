@@ -1,4 +1,5 @@
 export const files = {
+  "/site-nav.css": "site-nav.css",
   "/emblems.html": "emblems.html",
   "/emblems.js": "emblems.js",
   "/emblems.css": "emblems.css",

@@ -20,7 +20,6 @@
   --red: #ff8794;
   --pad: 14px;
   --cell: clamp(39px, 3.3vw, 52px);
-  --bar: 56px;
 }
 * {
   box-sizing: border-box;
@@ -95,7 +94,7 @@ svg {
   stroke-linecap: round;
   flex: none;
 }
-h1,
+
 h2,
 h3,
 p {
@@ -117,10 +116,7 @@ h2 small {
   font-weight: 600;
   font-size: 12px;
 }
-.bar,
-.brand,
-nav,
-nav > *,
+
 header button,
 .section-head,
 .search-row,
@@ -145,40 +141,12 @@ header {
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
-.bar,
+
 main {
   width: min(100%, 1740px);
   margin: auto;
 }
-.bar {
-  min-height: var(--bar);
-  padding: 0 18px;
-  gap: 10px;
-}
-.brand {
-  font-weight: 800;
-  letter-spacing: -0.5px;
-  font-size: 17px;
-}
-.brand svg {
-  width: 23px;
-  height: 23px;
-  color: var(--primary);
-}
-nav {
-  margin-left: 18px;
-  gap: 4px;
-}
-nav > * {
-  padding: 8px 12px;
-  border-radius: 5px;
-  color: var(--sub);
-  font-size: 14px;
-}
-h1 {
-  background: var(--active);
-  color: #cbbdff;
-}
+
 header button,
 #follow,
 #open-anvil,
@@ -219,7 +187,7 @@ main {
       1fr
     );
   gap: 12px;
-  height: calc(100dvh - var(--bar) - 1px);
+  height: calc(100dvh - var(--site-height) - 1px);
   min-height: 550px;
   padding: 12px;
 }
@@ -928,7 +896,7 @@ dialog form {
     padding: 6px 18px;
   }
   main {
-    height: calc(100dvh - var(--bar) - 40px);
+    height: calc(100dvh - var(--site-height) - 40px);
   }
   main[data-page="0"] #list,
   main[data-page="1"] #list,
@@ -937,21 +905,6 @@ dialog form {
   }
 }
 @media (max-width: 830px) {
-  .bar {
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px 12px;
-  }
-  .brand b {
-    display: none;
-  }
-  nav {
-    margin: 0;
-  }
-  nav > * {
-    font-size: 12px;
-    padding: 5px 7px;
-  }
   :root {
     --pad: 10px;
     --cell: 36px;
@@ -967,39 +920,13 @@ dialog form {
   :root {
     --cell: 43px;
     --pad: 12px;
-    --bar: 85px;
   }
-  .bar {
-    min-height: 85px;
-    display: grid;
-    grid-template-columns: 1fr auto auto;
-  }
-  .brand {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  nav {
-    grid-column: 1/-1;
-    grid-row: 1;
-    justify-self: end;
-  }
+
   #source {
-    margin: 0;
     padding: 0;
-    grid-column: 1;
-    grid-row: 2;
-    justify-self: start;
     font-size: 11px;
   }
-  #undo {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: end;
-  }
-  #reset {
-    grid-column: 3;
-    grid-row: 2;
-  }
+
   #mobile {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -1105,14 +1032,5 @@ dialog form {
   }
   main[data-page="2"] #bench {
     display: flex;
-  }
-}
-@media (max-width: 420px) {
-  .bar nav {
-    gap: 0;
-  }
-  .bar nav > * {
-    padding: 5px;
-    font-size: 11px;
   }
 }
